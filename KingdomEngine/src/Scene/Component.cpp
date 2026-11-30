@@ -29,6 +29,10 @@ namespace KE
 	{
 	}
 
+	void Component::PrepareRender()
+	{
+	}
+
 	void Component::Render(const glm::mat4&, const glm::mat4&)
 	{
 	}

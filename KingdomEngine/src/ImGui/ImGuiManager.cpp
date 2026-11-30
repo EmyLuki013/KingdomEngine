@@ -147,8 +147,16 @@ namespace KE
 			}
 			else if (DetectGLContextVersion() == 2)
 			{
+				glUseProgram(0);
+				if (glad_glBindVertexArray) glBindVertexArray(0);
+				glBindBuffer(GL_ARRAY_BUFFER, 0);
+				glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+				glActiveTexture(GL_TEXTURE0);
+				glBindTexture(GL_TEXTURE_2D, 0);
+
 				ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
 			}
+			Renderer::LogOpenGLErrors("main ImGui draw data");
 
 			if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
 			{
@@ -156,7 +164,9 @@ namespace KE
 				SDL_GLContext backup_current_context = SDL_GL_GetCurrentContext();
 				ImGui::UpdatePlatformWindows();
 				ImGui::RenderPlatformWindowsDefault();
+				Renderer::LogOpenGLErrors("ImGui platform windows");
 				SDL_GL_MakeCurrent(backup_current_window, backup_current_context);
+				Renderer::LogOpenGLErrors("restoring the main OpenGL context after ImGui platform windows");
 			}
 
 			newFrameIsCalled = false;

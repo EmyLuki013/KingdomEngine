@@ -80,17 +80,19 @@ namespace Editor
         properties.startupScene = projectJson.GetValue<std::string>(
             "project", "startup_scene", "scenes/Main.scene");
 
-        if (glVersion == KE::GLVersion::OpenGL2)
+        if (glVersion == KE::GLVersion::OpenGL2 &&
+            KE::Renderer::GetVersion().glVersion != KE::GLVersion::OpenGL2)
         {
             DISPATCH_EVENT(KE::EventType::LoadGL2);
             LOG_WARN("Switching OpenGL version to OpenGL 2.1!");
         }
-        else if (glVersion == KE::GLVersion::OpenGL3)
+        else if (glVersion == KE::GLVersion::OpenGL3 &&
+            KE::Renderer::GetVersion().glVersion != KE::GLVersion::OpenGL3)
         {
             DISPATCH_EVENT(KE::EventType::LoadGL3);
             LOG_WARN("Switching OpenGL version to OpenGL 3.3!");
         }
-        else
+        else if (glVersion != KE::GLVersion::OpenGL2 && glVersion != KE::GLVersion::OpenGL3)
         {
             LOG_ERROR("Invalid OpenGL version in project JSON");
         }

@@ -25,7 +25,7 @@ namespace KE
 
 		bool Create();
 		void Destroy();
-		void Update();
+		void Update(bool traceDiagnostics = false);
 		void SetTitle(const std::string& title);
 		void SetSize(int width, int height);
 		std::vector<std::string> TakeDroppedFiles();

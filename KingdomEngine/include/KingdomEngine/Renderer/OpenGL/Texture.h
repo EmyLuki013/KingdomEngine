@@ -3,6 +3,8 @@
 
 #include <stb/stb_image.h>
 
+#include <cstdint>
+
 #include "KingdomEngine/Renderer/OpenGL/Shader.h"
 
 namespace KE
@@ -19,6 +21,7 @@ namespace KE
 		void Bind();
 		void Unbind();
 		void Delete();
+		void Forget();
 		
 		GLuint GetID() const { return ID; }
 		int GetWidth() const { return width; }
@@ -30,6 +33,7 @@ namespace KE
 		GLenum format;
 		int width;
 		int height;
+		std::uint64_t contextGeneration;
 
 	};
 }

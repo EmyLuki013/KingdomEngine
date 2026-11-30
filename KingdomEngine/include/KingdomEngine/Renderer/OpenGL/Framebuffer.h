@@ -3,6 +3,8 @@
 
 #include <glad/glad.h>
 
+#include <string>
+
 namespace KE
 {
 	class Framebuffer
@@ -11,9 +13,11 @@ namespace KE
 		Framebuffer();
 
 		void Create(int width, int height);
+		void Resize(int width, int height);
 		void Bind();
 		void Unbind();
 		void Delete();
+		void LogStatus(const std::string& reason);
 		GLuint GetTextureID() const { return framebufferTexture; }
 		void Draw(int width, int height);
 

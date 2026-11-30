@@ -7,4 +7,6 @@ logs.txt
 *.vcxproj.filters
 *.vcxproj
 *.sln
+*.slnx
+*.vcxproj.user
 *opengl32.dll

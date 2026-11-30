@@ -21,7 +21,14 @@ namespace Editor
 
 		void OnRender() override
 		{
-		    const float window_width = ImGui::GetContentRegionAvail().x;
+			GLint bound = 0;
+			glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
+			if (bound != 0)
+			{
+				LOG_ERROR("Viewport render com FBO " + std::to_string(bound) + " bound — pulando para evitar feedback loop");
+				return;
+			}
+			const float window_width = ImGui::GetContentRegionAvail().x;
             const float window_height = ImGui::GetContentRegionAvail().y;
 
 			if (KE::Application* application = KE::Application::GetInstance())

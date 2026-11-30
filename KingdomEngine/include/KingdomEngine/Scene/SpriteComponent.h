@@ -8,6 +8,7 @@
 namespace KE
 {
 	class Sprite;
+	class Texture;
 
 	class SpriteComponent : public Component
 	{
@@ -17,11 +18,15 @@ namespace KE
 
 		const std::string& GetTexturePath() const { return texturePath; }
 		void SetTexturePath(const std::string& value);
+		void PrepareRender() override;
 		void Render(const glm::mat4& viewProjection, const glm::mat4& worldTransform) override;
 
 	private:
 		std::string texturePath;
+		std::string resolvedTexturePath;
+		std::shared_ptr<Texture> texture;
 		std::unique_ptr<Sprite> sprite;
-		bool textureLoadAttempted;
+		bool renderPathLogged;
+		bool renderTimingLogged;
 	};
 }

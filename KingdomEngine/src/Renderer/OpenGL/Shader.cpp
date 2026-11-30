@@ -97,16 +97,16 @@ namespace KE
 			if (hasCompiled == GL_FALSE)
 			{
 				glGetShaderInfoLog(shader, 1024, NULL, infoLog);
-				LOG_ERROR("Shader compilation error for: " + type);
+				LOG_ERROR("Shader compilation error for: " + type + " - " + std::string(infoLog));
 			}
 		}
 		else
 		{
-			glGetProgramiv(shader, GL_COMPILE_STATUS, &hasCompiled);
+			glGetProgramiv(shader, GL_LINK_STATUS, &hasCompiled);
 			if (hasCompiled == GL_FALSE)
 			{
 				glGetProgramInfoLog(shader, 1024, NULL, infoLog);
-				LOG_ERROR("Shader linking error for: " + type);
+				LOG_ERROR("Shader linking error for: " + type + " - " + std::string(infoLog));
 			}
 		}
 	}

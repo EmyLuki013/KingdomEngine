@@ -1,10 +1,14 @@
 @echo off
 
-REM COMPILANDO BIBLIOTECAS
-call tools\Windows\KingBuilder.exe -relative ThirdParty\ImGui\
+tools\Windows\premake5 vs2026
 
-REM COMPILANDO BIBLIOTECA DA ENGINE E O EDITOR
-call tools\Windows\KingBuilder.exe -relative KingdomEngine\
-call tools\Windows\KingBuilder.exe -relative KingdomEditor\
+call "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat"
+
+set SOLUTION_PATH=KingdomEngine.sln
+
+set CONFIGURATION=Release
+set PLATFORM=x64
+
+msbuild %SOLUTION_PATH% /p:Configuration=%CONFIGURATION% /p:Platform=%PLATFORM%
 
 pause

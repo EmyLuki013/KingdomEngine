@@ -4,6 +4,9 @@
 #include <glad/glad.h>
 #include <SDL/SDL.h>
 
+#include <cstdint>
+#include <string>
+
 #include "KingdomEngine/Renderer/OpenGL/Framebuffer.h"
 #include "KingdomEngine/Renderer/OpenGL/Shader.h"
 #include "KingdomEngine/Core/Color.h"
@@ -28,12 +31,15 @@ namespace KE
 	public:
 		static void Init();
 		static void SetContext(SDL_Window* window);
+		static void ClearContext();
 		static void InitGL();
 		static void CheckOpenGLVersion(SDL_Window* window);
+		static void LogOpenGLErrors(const std::string& operation);
 		static void Clear();
 
 		static void SetGLVersion(GLVersion version_);
 		static SDL_GLContext& GetContext() { return glContext; }
+		static std::uint64_t GetContextGeneration() { return contextGeneration; }
 		static Color& GetClearColor() { return clearColor; }
 		static OpenGLVersion& GetVersion() { return version; }
 
@@ -43,6 +49,7 @@ namespace KE
 	private:
 		static OpenGLVersion version;
 		static SDL_GLContext glContext;
+		static std::uint64_t contextGeneration;
 		static Color clearColor;
 		static Framebuffer framebuffer;
 		static Shader defaultShader;

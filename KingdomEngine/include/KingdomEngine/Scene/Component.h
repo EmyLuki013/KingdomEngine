@@ -16,6 +16,7 @@ namespace KE
 		bool IsEnabled() const { return enabled; }
 		void SetEnabled(bool value);
 		virtual void Update(float deltaTime);
+		virtual void PrepareRender();
 		virtual void Render(const glm::mat4& viewProjection, const glm::mat4& worldTransform);
 
 	protected:

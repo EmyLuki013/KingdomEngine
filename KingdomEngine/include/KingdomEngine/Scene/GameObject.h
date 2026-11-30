@@ -37,6 +37,7 @@ namespace KE
 		const std::vector<std::unique_ptr<Component>>& GetComponents() const { return components; }
 
 		void Update(float deltaTime);
+		void PrepareRender();
 
 		template<typename T, typename... Args>
 		T* AddComponent(Args&&... args)

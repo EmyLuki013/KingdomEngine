@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <vector>
@@ -373,6 +374,16 @@ namespace Editor
 					std::string texturePath = IsWithinDirectory(root, selectedTexture)
 						? relative.generic_string()
 						: selectedTexture.lexically_normal().string();
+					std::error_code fileError;
+					const bool fileExists = std::filesystem::is_regular_file(selectedTexture, fileError);
+					std::uintmax_t fileSize = 0;
+					if (fileExists && !fileError)
+						fileSize = std::filesystem::file_size(selectedTexture, fileError);
+					LOG_INFO("Texture picker selected: file='" + selectedTexture.lexically_normal().string() +
+						"', project_root='" + root.lexically_normal().string() + "', stored_path='" +
+						texturePath + "', is_file=" + std::string(fileExists ? "true" : "false") +
+						", size_bytes=" + std::to_string(fileSize) +
+						(fileError ? ", filesystem_error='" + fileError.message() + "'" : ""));
 					sprite.SetTexturePath(texturePath);
 					ImGui::CloseCurrentPopup();
 				}

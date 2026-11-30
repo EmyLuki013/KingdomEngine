@@ -52,6 +52,21 @@ namespace KE
 			child->Update(deltaTime);
 	}
 
+	void GameObject::PrepareRender()
+	{
+		if (!active)
+			return;
+
+		for (const auto& component : components)
+		{
+			if (component->IsEnabled())
+				component->PrepareRender();
+		}
+
+		for (const auto& child : children)
+			child->PrepareRender();
+	}
+
 	void GameObject::Render(const glm::mat4& viewProjection, const glm::mat4& parentTransform)
 	{
 		if (!active)

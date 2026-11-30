@@ -31,6 +31,7 @@ namespace KE
 		GameObject* FindObjectByName(const std::string& objectName);
 		const std::vector<std::unique_ptr<GameObject>>& GetRootObjects() const { return roots; }
 		void Update(float deltaTime);
+		void PrepareRenderResources();
 		void Render(const glm::mat4& viewProjection);
 
 		bool SaveToFile(const std::filesystem::path& path, std::string& error) const;

@@ -5,7 +5,7 @@
 #include <KingdomEngine/ImGui/ImWindow.h>
 #include <KingdomEngine/ImGui/ImWindowManager.h>
 #include <KingdomEngine/Renderer/OpenGL/Sprite.h>
-#include <KingdomEngine/Renderer/OpenGL/Texture.h>
+#include <KingdomEngine/Renderer/OpenGL/TextureManager.h>
 
 #include "KingdomEditor/ImWindows/CodeEditorWindow.h"
 #include "KingdomEditor/Project/ProjectManager.h"
@@ -20,10 +20,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <memory>
 #include <string>
-#include <unordered_map>
 #include <vector>
+#include <unordered_map>
 
 namespace Editor
 {
@@ -48,7 +47,6 @@ namespace Editor
 			sceneIcon.LoadTexture(KE::Core::ICONS_DIR + "\\SceneIcon.png");
 			shadersIcon.LoadTexture(KE::Core::ICONS_DIR + "\\ShadersIcon.png");
 			fontIcon.LoadTexture(KE::Core::ICONS_DIR + "\\TffIcon.png");
-			imageThumbnails.clear();
 		}
 
 		void OnRender() override
@@ -56,6 +54,7 @@ namespace Editor
 			const auto* project = ProjectManager::Get().GetLoadedProject();
 			if (!project)
 			{
+				thumbnailCache.clear();
 				auto* application = KE::Application::GetInstance();
 				if (application)
 				{
@@ -239,6 +238,8 @@ namespace Editor
 		}
 
 	private:
+		std::unordered_map<std::string, KE::Texture*> thumbnailCache;
+		std::unordered_map<std::string, KE::Sprite*> iconCache;
 		static std::string ToLower(std::string value)
 		{
 			std::transform(value.begin(), value.end(), value.begin(), [](unsigned char character)
@@ -271,6 +272,23 @@ namespace Editor
 				extension == ".yaml" || extension == ".yml";
 		}
 
+		static std::filesystem::path NormalizeThumbnailPath(const std::filesystem::path& path)
+		{
+			std::error_code error;
+			std::filesystem::path absolutePath = std::filesystem::absolute(path, error);
+			if (error)
+				absolutePath = path;
+			return absolutePath.lexically_normal();
+		}
+
+		static bool IsSameOrChildPath(const std::filesystem::path& path,
+			const std::filesystem::path& root)
+		{
+			const std::filesystem::path relative = path.lexically_relative(root);
+			return path == root ||
+				(!relative.empty() && !relative.is_absolute() && *relative.begin() != "..");
+		}
+
 		KE::Sprite* GetFileIcon(const std::filesystem::path& path)
 		{
 			const std::string extension = GetExtension(path);
@@ -293,17 +311,21 @@ namespace Editor
 
 		KE::Texture* GetImageThumbnail(const std::filesystem::path& path)
 		{
-			const std::string key = path.string();
-			auto it = imageThumbnails.find(key);
-			if (it != imageThumbnails.end())
-				return it->second.get();
+			const std::filesystem::path normalizedPath = NormalizeThumbnailPath(path);
+			const std::string key = normalizedPath.generic_string();
 
-			auto thumbnail = std::make_unique<KE::Texture>();
-			thumbnail->LoadTexture(key, "diffuse", 0, GL_UNSIGNED_BYTE);
-			if (thumbnail->GetID() == 0)
-				return nullptr;
+			auto it = thumbnailCache.find(key);
+			if (it != thumbnailCache.end())
+			{
+				if (!it->second || it->second->GetID() != 0)
+					return it->second;
+				thumbnailCache.erase(it);
+			}
 
-			return imageThumbnails.emplace(key, std::move(thumbnail)).first->second.get();
+			const auto texture = KE::TextureManager::GetTexture(normalizedPath);
+			KE::Texture* result = (texture && texture->GetID() != 0) ? texture.get() : nullptr;
+			thumbnailCache[key] = result;
+			return result;
 		}
 
 		bool IsSelected(const std::filesystem::path& path) const
@@ -791,18 +813,12 @@ namespace Editor
 
 		void InvalidateThumbnailCache(const std::filesystem::path& path)
 		{
-			const std::filesystem::path normalizedPath = path.lexically_normal();
-			for (auto it = imageThumbnails.begin(); it != imageThumbnails.end();)
+			const std::filesystem::path normalizedPath = NormalizeThumbnailPath(path);
+			KE::TextureManager::Invalidate(normalizedPath);
+			for (auto it = thumbnailCache.begin(); it != thumbnailCache.end();)
 			{
-				const std::filesystem::path cachedPath = std::filesystem::path(it->first).lexically_normal();
-				const std::filesystem::path relativePath = cachedPath.lexically_relative(normalizedPath);
-				const bool matches = cachedPath == normalizedPath ||
-					(!relativePath.empty() && !relativePath.is_absolute() && *relativePath.begin() != "..");
-				if (matches)
-				{
-					it->second->Delete();
-					it = imageThumbnails.erase(it);
-				}
+				if (IsSameOrChildPath(std::filesystem::path(it->first), normalizedPath))
+					it = thumbnailCache.erase(it);
 				else
 					++it;
 			}
@@ -976,7 +992,6 @@ namespace Editor
 		KE::Sprite sceneIcon;
 		KE::Sprite shadersIcon;
 		KE::Sprite fontIcon;
-		std::unordered_map<std::string, std::unique_ptr<KE::Texture>> imageThumbnails;
 		char newItemName[256];
 		char renameItemName[256];
 		bool creatingDirectory;

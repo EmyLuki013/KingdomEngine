@@ -1,5 +1,6 @@
 #include "KingdomEngine/Core/Application.h"
 #include "KingdomEngine/ImGui/ImWindowManager.h"
+#include "KingdomEngine/Renderer/OpenGL/TextureManager.h"
 
 #include <algorithm>
 #include <chrono>
@@ -26,6 +27,7 @@ namespace KE
 
 	Application::~Application()
 	{
+		TextureManager::Clear();
 		if (instance == this)
 			instance = nullptr;
 	}
@@ -125,7 +127,9 @@ namespace KE
 	    sprite.Delete();
 		DisableImGui();
 		Renderer::GetFramebuffer().Delete();
+		TextureManager::OnContextLost();
 		window.Destroy();
+		Renderer::ClearContext();
 	}
 
 	void Application::EventHandle()
@@ -171,6 +175,8 @@ namespace KE
 		OnReady();
 
 		auto previousFrameTime = std::chrono::steady_clock::now();
+		auto lastSlowFrameLog = std::chrono::steady_clock::time_point{};
+		int traceFramesRemaining = 0;
 		while (isRunning)
 		{
 			const auto currentFrameTime = std::chrono::steady_clock::now();
@@ -178,16 +184,53 @@ namespace KE
 				std::chrono::duration<float>(currentFrameTime - previousFrameTime).count(), 0.1f);
 			previousFrameTime = currentFrameTime;
 
-            imguiManager.CreateNewFrame();
+			traceFramesRemaining = std::max(traceFramesRemaining, requestedFrameDiagnostics);
+			requestedFrameDiagnostics = 0;
+			const bool traceFrame = traceFramesRemaining > 0;
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: frame start");
 
-			Renderer::GetFramebuffer().Bind();
-			Renderer::Clear();
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: before ImGui::NewFrame");
+            imguiManager.CreateNewFrame();
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: after ImGui::NewFrame");
+
+			double sceneUpdateMilliseconds = 0.0;
+			double sceneRenderMilliseconds = 0.0;
+			double imguiBuildMilliseconds = 0.0;
+			double imguiRenderMilliseconds = 0.0;
+			double presentationMilliseconds = 0.0;
+			double windowUpdateMilliseconds = 0.0;
+
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: before OnUpdate");
 			OnUpdate();
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: after OnUpdate");
 			Scene* scene = runtimeScene ? runtimeScene.get() : sceneManager.GetActiveScene();
 			if (scene)
 			{
+				if (traceFrame)
+					LOG_INFO("Texture assignment frame trace: before PrepareRenderResources");
+				scene->PrepareRenderResources();
+				if (traceFrame)
+					LOG_INFO("Texture assignment frame trace: after PrepareRenderResources");
+			}
+
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: before framebuffer bind and clear");
+			Renderer::GetFramebuffer().Bind();
+			Renderer::Clear();
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: after framebuffer bind and clear");
+			if (scene)
+			{
+				const auto sceneUpdateStart = std::chrono::steady_clock::now();
 				if (isGameApplication || runtimeScene)
 					scene->Update(deltaTime);
+				sceneUpdateMilliseconds =
+					std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - sceneUpdateStart).count();
 
 				constexpr float viewHeight = 10.0f;
 				const float aspect = sceneViewportWidth / sceneViewportHeight;
@@ -195,11 +238,23 @@ namespace KE
 				const float halfWidth = halfHeight * aspect;
 				const glm::mat4 viewProjection = glm::ortho(
 					-halfWidth, halfWidth, -halfHeight, halfHeight, -100.0f, 100.0f);
+				const auto sceneRenderStart = std::chrono::steady_clock::now();
+				if (traceFrame)
+					LOG_INFO("Texture assignment frame trace: before Scene::Render");
 				scene->Render(viewProjection);
+				if (traceFrame)
+					LOG_INFO("Texture assignment frame trace: after Scene::Render");
+				Renderer::LogOpenGLErrors("scene render");
+				sceneRenderMilliseconds =
+					std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - sceneRenderStart).count();
 			}
 			Renderer::GetFramebuffer().Unbind();
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: after framebuffer unbind");
 
 			// IMGUI DOCKSPACE
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: before dockspace build");
 			imguiManager.BeginDockspace();
 			if (imguiManager.IsEnabled())
 			{
@@ -207,23 +262,73 @@ namespace KE
 				OnMenuBarRender();
 			}
 			imguiManager.EndDockspace();
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: after dockspace build");
 
 			// render client-application imgui
 			if (imguiManager.IsEnabled())
+			{
+				const auto imguiBuildStart = std::chrono::steady_clock::now();
+				if (traceFrame)
+					LOG_INFO("Texture assignment frame trace: before OnImGuiRender");
 				OnImGuiRender();
+				if (traceFrame)
+					LOG_INFO("Texture assignment frame trace: after OnImGuiRender");
+				imguiBuildMilliseconds =
+					std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - imguiBuildStart).count();
+			}
 
+			const auto imguiRenderStart = std::chrono::steady_clock::now();
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: before ImGui::Render");
             imguiManager.Render();
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: after ImGui::Render");
+			imguiRenderMilliseconds =
+				std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - imguiRenderStart).count();
 
             if (!imguiManager.IsEnabled())
 			{
+				const auto presentationStart = std::chrono::steady_clock::now();
 				Renderer::GetFramebuffer().Draw(window.properties.width, window.properties.height);
 				sprite.Draw();
+				presentationMilliseconds =
+					std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - presentationStart).count();
 			}
 
-			window.Update();
+			const auto windowUpdateStart = std::chrono::steady_clock::now();
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: before Window::Update");
+			window.Update(traceFrame);
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: after Window::Update");
+			windowUpdateMilliseconds =
+				std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - windowUpdateStart).count();
+
+			const double frameMilliseconds =
+				std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - currentFrameTime).count();
+			const auto frameEndTime = std::chrono::steady_clock::now();
+			if (frameMilliseconds >= 100.0 &&
+				frameEndTime - lastSlowFrameLog >= std::chrono::seconds(1))
+			{
+				LOG_WARN("Slow frame diagnostics: total_ms=" + std::to_string(frameMilliseconds) +
+					", scene_update_ms=" + std::to_string(sceneUpdateMilliseconds) +
+					", scene_render_ms=" + std::to_string(sceneRenderMilliseconds) +
+					", ui_build_ms=" + std::to_string(imguiBuildMilliseconds) +
+					", imgui_render_ms=" + std::to_string(imguiRenderMilliseconds) +
+					", presentation_ms=" + std::to_string(presentationMilliseconds) +
+					", window_update_ms=" + std::to_string(windowUpdateMilliseconds));
+				lastSlowFrameLog = frameEndTime;
+			}
 			
 			PROCESS_ALL_EVENTS();
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: after event processing");
 			EventHandle();
+			if (traceFrame)
+				LOG_INFO("Texture assignment frame trace: frame end");
+			if (traceFrame)
+				--traceFramesRemaining;
 		}
 	}
 

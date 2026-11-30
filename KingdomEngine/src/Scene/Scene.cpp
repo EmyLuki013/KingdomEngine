@@ -208,6 +208,12 @@ namespace KE
 			object->Update(deltaTime);
 	}
 
+	void Scene::PrepareRenderResources()
+	{
+		for (const auto& object : roots)
+			object->PrepareRender();
+	}
+
 	void Scene::Render(const glm::mat4& viewProjection)
 	{
 		const GLboolean depthTestEnabled = glIsEnabled(GL_DEPTH_TEST);
