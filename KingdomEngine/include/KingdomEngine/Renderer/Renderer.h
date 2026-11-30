@@ -5,7 +5,6 @@
 #include <SDL/SDL.h>
 
 #include <cstdint>
-#include <string>
 
 #include "KingdomEngine/Renderer/OpenGL/Framebuffer.h"
 #include "KingdomEngine/Renderer/OpenGL/Shader.h"
@@ -34,7 +33,6 @@ namespace KE
 		static void ClearContext();
 		static void InitGL();
 		static void CheckOpenGLVersion(SDL_Window* window);
-		static void LogOpenGLErrors(const std::string& operation);
 		static void Clear();
 
 		static void SetGLVersion(GLVersion version_);

@@ -156,17 +156,13 @@ namespace KE
 
 				ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
 			}
-			Renderer::LogOpenGLErrors("main ImGui draw data");
-
 			if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
 			{
 				SDL_Window* backup_current_window = SDL_GL_GetCurrentWindow();
 				SDL_GLContext backup_current_context = SDL_GL_GetCurrentContext();
 				ImGui::UpdatePlatformWindows();
 				ImGui::RenderPlatformWindowsDefault();
-				Renderer::LogOpenGLErrors("ImGui platform windows");
 				SDL_GL_MakeCurrent(backup_current_window, backup_current_context);
-				Renderer::LogOpenGLErrors("restoring the main OpenGL context after ImGui platform windows");
 			}
 
 			newFrameIsCalled = false;

@@ -42,7 +42,6 @@ namespace KE
 		Window& GetWindow() { return window; }
 		SceneManager& GetSceneManager() { return sceneManager; }
 		const SceneManager& GetSceneManager() const { return sceneManager; }
-		void RequestFrameDiagnostics() { requestedFrameDiagnostics = 3; }
 		void SetSceneViewportSize(float width, float height);
 		bool StartRuntimeScene(const std::filesystem::path& scenePath,
 			const std::filesystem::path& assetRoot, std::string& error);
@@ -63,7 +62,6 @@ namespace KE
 		Sprite sprite;
 		SceneManager sceneManager;
 		std::unique_ptr<Scene> runtimeScene;
-		int requestedFrameDiagnostics = 0;
 		float sceneViewportWidth = 1.0f;
 		float sceneViewportHeight = 1.0f;
 	};

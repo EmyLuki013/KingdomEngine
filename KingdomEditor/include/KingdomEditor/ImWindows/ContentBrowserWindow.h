@@ -47,6 +47,7 @@ namespace Editor
 			sceneIcon.LoadTexture(KE::Core::ICONS_DIR + "\\SceneIcon.png");
 			shadersIcon.LoadTexture(KE::Core::ICONS_DIR + "\\ShadersIcon.png");
 			fontIcon.LoadTexture(KE::Core::ICONS_DIR + "\\TffIcon.png");
+			luaScriptIcon.LoadTexture(KE::Core::ICONS_DIR + "\\LuaScriptIcon.png");
 		}
 
 		void OnRender() override
@@ -298,6 +299,8 @@ namespace Editor
 				return &cppIcon;
 			if (extension == ".json")
 				return &jsonIcon;
+			if (extension == ".lua")
+				return &luaScriptIcon;
 			if (extension == ".scene")
 				return &sceneIcon;
 			if (extension == ".vert" || extension == ".frag" || extension == ".glsl" ||
@@ -992,6 +995,7 @@ namespace Editor
 		KE::Sprite sceneIcon;
 		KE::Sprite shadersIcon;
 		KE::Sprite fontIcon;
+		KE::Sprite luaScriptIcon;
 		char newItemName[256];
 		char renameItemName[256];
 		bool creatingDirectory;

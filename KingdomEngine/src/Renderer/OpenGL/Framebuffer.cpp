@@ -1,6 +1,5 @@
 #include "KingdomEngine/Renderer/OpenGL/Framebuffer.h"
 #include "KingdomEngine/Core/Log.h"
-#include "KingdomEngine/Renderer/Renderer.h"
 
 namespace KE
 {
@@ -21,7 +20,6 @@ namespace KE
         this->height = height;
         const bool hasFramebufferSupport = glad_glBindFramebuffer && glad_glGenFramebuffers &&
             glad_glDeleteFramebuffers && glad_glCheckFramebufferStatus && glad_glFramebufferTexture2D &&
-            glad_glIsFramebuffer &&
             glad_glBindRenderbuffer && glad_glDeleteRenderbuffers && glad_glGenRenderbuffers &&
             glad_glRenderbufferStorage && glad_glFramebufferRenderbuffer;
         const bool hasVertexArraySupport = glad_glBindVertexArray && glad_glDeleteVertexArrays &&
@@ -81,17 +79,12 @@ namespace KE
         auto fboStatus = glCheckFramebufferStatus(GL_FRAMEBUFFER);
         if (fboStatus != GL_FRAMEBUFFER_COMPLETE)
             LOG_ERROR("Framebuffer error: " + std::to_string(fboStatus));
-        LOG_INFO("Framebuffer created: id=" + std::to_string(FBO) +
-            ", texture_id=" + std::to_string(framebufferTexture) +
-            ", size=" + std::to_string(width) + "x" + std::to_string(height) +
-            ", status=" + std::to_string(fboStatus));
         glBindRenderbuffer(GL_RENDERBUFFER, 0);
         glBindTexture(GL_TEXTURE_2D, 0);
         if (hasVertexArraySupport)
             glBindVertexArray(0);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        Renderer::LogOpenGLErrors("framebuffer creation");
     }
 
     void Framebuffer::Resize(int width, int height)
@@ -128,11 +121,7 @@ namespace KE
 
         this->width = width;
         this->height = height;
-        LOG_INFO("Framebuffer resized: id=" + std::to_string(FBO) +
-            ", texture_id=" + std::to_string(framebufferTexture) +
-            ", size=" + std::to_string(width) + "x" + std::to_string(height));
-        LogStatus("resize");
-        Renderer::LogOpenGLErrors("framebuffer resize");
+        Validate();
     }
 
     void Framebuffer::Bind()
@@ -142,28 +131,18 @@ namespace KE
         glViewport(0, 0, width, height);
     }
 
-    void Framebuffer::LogStatus(const std::string& reason)
+    void Framebuffer::Validate()
     {
         if (FBO == 0)
-        {
-            LOG_ERROR("Framebuffer status check after " + reason + ": no framebuffer object exists");
             return;
-        }
 
         GLint previousFramebuffer = 0;
         glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
         glBindFramebuffer(GL_FRAMEBUFFER, FBO);
         const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-        const bool framebufferValid = glIsFramebuffer(FBO) == GL_TRUE;
-        const bool textureValid = glIsTexture(framebufferTexture) == GL_TRUE;
         glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
-        LOG_INFO("Framebuffer status after " + reason + ": id=" + std::to_string(FBO) +
-            ", texture_id=" + std::to_string(framebufferTexture) +
-            ", size=" + std::to_string(width) + "x" + std::to_string(height) +
-            ", status=" + std::to_string(status) +
-            ", framebuffer_valid=" + std::to_string(framebufferValid) +
-            ", texture_valid=" + std::to_string(textureValid));
-        Renderer::LogOpenGLErrors("framebuffer status check after " + reason);
+        if (status != GL_FRAMEBUFFER_COMPLETE)
+            LOG_ERROR("Framebuffer is incomplete: " + std::to_string(status));
     }
 
     void Framebuffer::Unbind()

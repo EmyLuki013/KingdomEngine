@@ -6,6 +6,7 @@
 #include <KingdomEngine/Core/FontManager.h>
 #include <KingdomEngine/ImGui/ImMenuManager.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 
@@ -25,10 +26,15 @@ namespace Editor
 		void OnDockspaceUpdate() override;
 
 	private:
+		void RenderExecutionToolbar();
+
 		bool closeAfterSave;
 		std::filesystem::path sceneProjectPath;
 		float saveFeedbackTimer;
 		bool saveFeedbackSucceeded;
+		KE::Sprite playIcon;
+		KE::Sprite stopIcon;
+		std::uint64_t toolbarIconContextGeneration = 0;
 
 	};
 }

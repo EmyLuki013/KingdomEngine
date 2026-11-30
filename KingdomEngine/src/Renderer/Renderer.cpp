@@ -119,33 +119,6 @@ namespace KE
 		++contextGeneration;
 	}
 
-	void Renderer::LogOpenGLErrors(const std::string& operation)
-	{
-		if (!glContext)
-			return;
-
-		for (int errorCount = 0; errorCount < 16; ++errorCount)
-		{
-			const GLenum error = glGetError();
-			if (error == GL_NO_ERROR)
-				return;
-
-			const char* errorName = "unknown OpenGL error";
-			switch (error)
-			{
-			case GL_INVALID_ENUM: errorName = "GL_INVALID_ENUM"; break;
-			case GL_INVALID_VALUE: errorName = "GL_INVALID_VALUE"; break;
-			case GL_INVALID_OPERATION: errorName = "GL_INVALID_OPERATION"; break;
-			case GL_OUT_OF_MEMORY: errorName = "GL_OUT_OF_MEMORY"; break;
-			}
-
-			LOG_ERROR("OpenGL error after " + operation + ": " + errorName +
-				" (" + std::to_string(error) + ")");
-		}
-
-		LOG_ERROR("Stopped collecting OpenGL errors after 16 errors following " + operation);
-	}
-
 	void Renderer::InitGL()
 	{
 		// INIT GLAD

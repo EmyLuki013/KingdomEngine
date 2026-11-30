@@ -1,9 +1,7 @@
 #include "KingdomEngine/Renderer/OpenGL/TextureManager.h"
 
-#include "KingdomEngine/Core/Log.h"
 #include "KingdomEngine/Renderer/Renderer.h"
 
-#include <chrono>
 #include <system_error>
 #include <unordered_map>
 
@@ -52,21 +50,8 @@ namespace KE
 
 		if (!entry.loadAttempted)
 		{
-			LOG_INFO("Texture cache miss: path='" + normalizedPath.string() +
-				"', context_active=" + std::to_string(Renderer::GetContext() != nullptr) +
-				", context_generation=" + std::to_string(Renderer::GetContextGeneration()));
 			entry.loadAttempted = true;
-			const auto loadStart = std::chrono::steady_clock::now();
-			const bool loaded = entry.texture->LoadTexture(
-				normalizedPath.string(), "diffuse", 0, GL_UNSIGNED_BYTE);
-			const double loadMilliseconds =
-				std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStart).count();
-			LOG_INFO("Texture cache load result: success=" + std::string(loaded ? "true" : "false") +
-				", path='" + normalizedPath.string() + "', id=" +
-				std::to_string(entry.texture->GetID()) + ", size=" +
-				std::to_string(entry.texture->GetWidth()) + "x" +
-				std::to_string(entry.texture->GetHeight()) + ", elapsed_ms=" +
-				std::to_string(loadMilliseconds));
+			entry.texture->LoadTexture(normalizedPath.string(), "diffuse", 0, GL_UNSIGNED_BYTE);
 		}
 		return entry.texture;
 	}

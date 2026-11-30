@@ -315,6 +315,48 @@ namespace Editor
     void EditorApplication::OnMenuBarRender()
     {
         UPDATE_ALL_IM_MENU();
+        RenderExecutionToolbar();
+    }
+
+    void EditorApplication::RenderExecutionToolbar()
+    {
+        const std::uint64_t contextGeneration = KE::Renderer::GetContextGeneration();
+        if (contextGeneration != toolbarIconContextGeneration)
+        {
+            toolbarIconContextGeneration = contextGeneration;
+            playIcon.LoadTexture(KE::Core::ICONS_DIR + "\\PlayIcon.png");
+            stopIcon.LoadTexture(KE::Core::ICONS_DIR + "\\StopIcon.png");
+        }
+
+        if (playIcon.GetTextureID() == 0 || stopIcon.GetTextureID() == 0)
+            return;
+
+        ImGui::BeginChild("##ExecutionToolbar", ImVec2(0.0f, 38.0f), false,
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+
+        ProjectManager& projectManager = ProjectManager::Get();
+        KE::Application* application = KE::Application::GetInstance();
+        const bool isRunning = application && application->IsRuntimeSceneRunning();
+        const bool canRun = projectManager.GetLoadedProject() != nullptr && !isRunning;
+        const ImTextureID playTexture = (ImTextureID)(uintptr_t)playIcon.GetTextureID();
+        const ImTextureID stopTexture = (ImTextureID)(uintptr_t)stopIcon.GetTextureID();
+
+        ImGui::BeginDisabled(!canRun);
+        if (ImGui::ImageButton("##RunProject", playTexture, ImVec2(24.0f, 24.0f)))
+            projectManager.RunProject();
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Run (F5)");
+
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!isRunning);
+        if (ImGui::ImageButton("##StopProject", stopTexture, ImVec2(24.0f, 24.0f)))
+            projectManager.StopProject();
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Stop (Shift+F5)");
+
+        ImGui::EndChild();
     }
 
     void EditorApplication::OnDockspaceUpdate()

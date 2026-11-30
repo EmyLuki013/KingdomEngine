@@ -41,7 +41,6 @@ namespace KE
 		std::shared_ptr<Texture> texture;
 		bool ownsTexture;
 		std::uint64_t contextGeneration;
-		bool drawDiagnosticLogged;
 		Shader& shader;
 		glm::mat4 transform;
 		glm::vec2 position;

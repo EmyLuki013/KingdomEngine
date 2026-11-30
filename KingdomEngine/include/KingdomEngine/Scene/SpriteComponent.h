@@ -26,7 +26,5 @@ namespace KE
 		std::string resolvedTexturePath;
 		std::shared_ptr<Texture> texture;
 		std::unique_ptr<Sprite> sprite;
-		bool renderPathLogged;
-		bool renderTimingLogged;
 	};
 }

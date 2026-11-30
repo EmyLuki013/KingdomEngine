@@ -100,7 +100,7 @@ namespace Editor
 
             //create project sub-directories
             KE::Directory subDir;
-            subDir.Create(project.properties.path + "\\src");
+            subDir.Create(project.properties.path + "\\scripts");
             subDir.Create(project.properties.path + "\\build");
         }
         else

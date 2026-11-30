@@ -19,16 +19,29 @@ namespace Editor
             namespace fs = std::filesystem;
 
             const fs::path projectDirectory(projectPath);
-            const fs::path sourceDirectory = projectDirectory / "src";
+            const fs::path sourceDirectory = projectDirectory / "scripts";
             std::error_code error;
-            if (!fs::is_directory(sourceDirectory, error) || error)
+            fs::path buildSourceDirectory = sourceDirectory;
+            if (!fs::is_directory(buildSourceDirectory, error))
             {
-                LOG_ERROR("Project source directory does not exist: " + sourceDirectory.string());
-                return "";
+                if (error)
+                {
+                    LOG_ERROR("Could not inspect project scripts directory: " + error.message());
+                    return "";
+                }
+
+                buildSourceDirectory = projectDirectory / "src";
+                if (!fs::is_directory(buildSourceDirectory, error) || error)
+                {
+                    LOG_ERROR("Project scripts directory does not exist: " + sourceDirectory.string());
+                    return "";
+                }
             }
 
-            std::vector<std::string> sourceDirectories = {"src/"};
-            fs::recursive_directory_iterator current(sourceDirectory, fs::directory_options::none, error);
+            std::vector<std::string> sourceDirectories = {
+                buildSourceDirectory.filename().generic_string() + "/"
+            };
+            fs::recursive_directory_iterator current(buildSourceDirectory, fs::directory_options::none, error);
             const fs::recursive_directory_iterator end;
             while (!error && current != end)
             {
