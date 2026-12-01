@@ -162,11 +162,22 @@ namespace Editor
 					sprite->SetPixelsPerUnit(pixelsPerUnit);
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("Sprite size uses the texture resolution, or frame dimensions when Sprite Sheet is enabled");
+				bool flipX = sprite->IsFlippedHorizontally();
+				if (ImGui::Checkbox("Flip X##Sprite", &flipX))
+					sprite->SetFlippedHorizontally(flipX);
+				ImGui::SameLine();
+				bool flipY = sprite->IsFlippedVertically();
+				if (ImGui::Checkbox("Flip Y##Sprite", &flipY))
+					sprite->SetFlippedVertically(flipY);
 				bool spriteSheetEnabled = sprite->IsSpriteSheetEnabled();
 				if (ImGui::Checkbox("Sprite Sheet##Sprite", &spriteSheetEnabled))
 					sprite->SetSpriteSheetEnabled(spriteSheetEnabled);
 				if (spriteSheetEnabled)
 				{
+					int startFrame = sprite->GetSpriteSheetStartFrame();
+					if (ImGui::DragInt("Start Frame##Sprite", &startFrame, 1.0f,
+						0, 100000, "%d", ImGuiSliderFlags_AlwaysClamp))
+						sprite->SetSpriteSheetStartFrame(startFrame);
 					int frameCount = sprite->GetSpriteSheetFrameCount();
 					if (ImGui::DragInt("Frame Count##Sprite", &frameCount, 1.0f,
 						1, 100000, "%d", ImGuiSliderFlags_AlwaysClamp))
@@ -188,9 +199,14 @@ namespace Editor
 						ImGui::TextDisabled("Texture: %d x %d px; available frames: %d",
 							sprite->GetTextureWidth(), sprite->GetTextureHeight(),
 							sprite->GetSpriteSheetFrameCapacity());
+						if (sprite->IsSpriteSheetConfigurationValid())
+							ImGui::TextDisabled("Animation range: %d-%d",
+								sprite->GetSpriteSheetStartFrame(),
+								sprite->GetSpriteSheetStartFrame() +
+									sprite->GetSpriteSheetFrameCount() - 1);
 						if (!sprite->IsSpriteSheetConfigurationValid())
 							ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.30f, 1.0f),
-								"Frame settings exceed the texture dimensions");
+								"Frame range or dimensions exceed the texture");
 					}
 				}
 				ImGui::TextWrapped("Texture: %s",

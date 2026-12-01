@@ -22,7 +22,7 @@ namespace KE
 	namespace
 	{
 		constexpr const char* SceneFormat = "KingdomEngineScene";
-		constexpr unsigned SceneFormatVersion = 8;
+		constexpr unsigned SceneFormatVersion = 10;
 		constexpr unsigned ComponentSceneFormatVersion = 2;
 		constexpr unsigned ScriptSceneFormatVersion = 3;
 		constexpr unsigned LabelSceneFormatVersion = 4;
@@ -31,6 +31,8 @@ namespace KE
 		constexpr unsigned AudioStreamAutoPlaySceneFormatVersion = 6;
 		constexpr unsigned SpritePixelsPerUnitSceneFormatVersion = 7;
 		constexpr unsigned SpriteSheetSceneFormatVersion = 8;
+		constexpr unsigned SpriteSheetStartFrameSceneFormatVersion = 9;
+		constexpr unsigned SpriteFlipSceneFormatVersion = 10;
 		constexpr unsigned LegacySceneFormatVersion = 1;
 		constexpr unsigned MaxHierarchyDepth = 256;
 
@@ -96,10 +98,16 @@ namespace KE
 						static_cast<rapidjson::SizeType>(sprite->GetTexturePath().size()));
 					writer.Key("pixelsPerUnit");
 					writer.Double(sprite->GetPixelsPerUnit());
+					writer.Key("flipX");
+					writer.Bool(sprite->IsFlippedHorizontally());
+					writer.Key("flipY");
+					writer.Bool(sprite->IsFlippedVertically());
 					writer.Key("spriteSheetEnabled");
 					writer.Bool(sprite->IsSpriteSheetEnabled());
 					writer.Key("spriteSheetFrameCount");
 					writer.Int(sprite->GetSpriteSheetFrameCount());
+					writer.Key("spriteSheetStartFrame");
+					writer.Int(sprite->GetSpriteSheetStartFrame());
 					writer.Key("spriteSheetFrameWidth");
 					writer.Int(sprite->GetSpriteSheetFrameWidth());
 					writer.Key("spriteSheetFrameHeight");
@@ -266,6 +274,152 @@ namespace KE
 		}
 		MarkDirty();
 		return result;
+	}
+
+	GameObject* Scene::CloneObject(ObjectId objectId, ObjectId parentId)
+	{
+		const GameObject* source = FindObject(objectId);
+		if (!source)
+			return nullptr;
+
+		GameObject* clone = CloneObjectFrom(*this, objectId, parentId);
+		if (clone)
+			clone->SetName(source->GetName() + " Copy");
+		return clone;
+	}
+
+	GameObject* Scene::CloneObjectFrom(
+		const Scene& sourceScene, ObjectId objectId, ObjectId parentId)
+	{
+		const GameObject* source = sourceScene.FindObject(objectId);
+		GameObject* destinationParent = parentId == 0 ? nullptr : FindObject(parentId);
+		if (!source || (parentId != 0 && !destinationParent))
+			return nullptr;
+
+		if (&sourceScene == this)
+		{
+			for (const GameObject* ancestor = destinationParent; ancestor;
+				ancestor = ancestor->parent)
+			{
+				if (ancestor == source)
+					return nullptr;
+			}
+		}
+
+		auto cloneTree = [&](auto&& self, const GameObject& sourceObject,
+			ObjectId newParentId, const std::string& newName) -> GameObject*
+		{
+			GameObject* clone = CreateObject(newName, newParentId);
+			if (!clone)
+				return nullptr;
+
+			clone->SetActive(sourceObject.active);
+			const Transform* sourceTransform = sourceObject.GetComponent<Transform>();
+			if (!sourceTransform)
+			{
+				DestroyObject(clone->GetId());
+				return nullptr;
+			}
+
+			Transform& targetTransform = clone->GetTransform();
+			targetTransform.position = sourceTransform->position;
+			targetTransform.rotation = sourceTransform->rotation;
+			targetTransform.scale = sourceTransform->scale;
+			targetTransform.SetEnabled(sourceTransform->IsEnabled());
+
+			for (const auto& component : sourceObject.components)
+			{
+				if (dynamic_cast<const Transform*>(component.get()))
+					continue;
+
+				if (const SpriteComponent* sourceSprite =
+					dynamic_cast<const SpriteComponent*>(component.get()))
+				{
+					SpriteComponent* targetSprite = clone->AddComponent<SpriteComponent>();
+					targetSprite->SetTexturePath(sourceSprite->GetTexturePath());
+					targetSprite->SetPixelsPerUnit(sourceSprite->GetPixelsPerUnit());
+					targetSprite->SetFlippedHorizontally(
+						sourceSprite->IsFlippedHorizontally());
+					targetSprite->SetFlippedVertically(
+						sourceSprite->IsFlippedVertically());
+					targetSprite->SetSpriteSheetFrameCount(
+						sourceSprite->GetSpriteSheetFrameCount());
+					targetSprite->SetSpriteSheetStartFrame(
+						sourceSprite->GetSpriteSheetStartFrame());
+					if (sourceSprite->GetSpriteSheetFrameWidth() > 0)
+						targetSprite->SetSpriteSheetFrameWidth(
+							sourceSprite->GetSpriteSheetFrameWidth());
+					if (sourceSprite->GetSpriteSheetFrameHeight() > 0)
+						targetSprite->SetSpriteSheetFrameHeight(
+							sourceSprite->GetSpriteSheetFrameHeight());
+					targetSprite->SetSpriteSheetFramesPerSecond(
+						sourceSprite->GetSpriteSheetFramesPerSecond());
+					targetSprite->SetSpriteSheetEnabled(
+						sourceSprite->IsSpriteSheetEnabled());
+					targetSprite->SetEnabled(sourceSprite->IsEnabled());
+				}
+				else if (const ScriptComponent* sourceScript =
+					dynamic_cast<const ScriptComponent*>(component.get()))
+				{
+					ScriptComponent* targetScript = clone->AddComponent<ScriptComponent>();
+					targetScript->SetScriptPath(sourceScript->GetScriptPath());
+					targetScript->SetEnabled(sourceScript->IsEnabled());
+				}
+				else if (const LabelComponent* sourceLabel =
+					dynamic_cast<const LabelComponent*>(component.get()))
+				{
+					LabelComponent* targetLabel = clone->AddComponent<LabelComponent>();
+					targetLabel->SetText(sourceLabel->GetText());
+					targetLabel->SetFontPath(sourceLabel->GetFontPath());
+					targetLabel->SetFontSize(sourceLabel->GetFontSize());
+					targetLabel->SetColor(sourceLabel->GetColor());
+					targetLabel->SetEnabled(sourceLabel->IsEnabled());
+				}
+				else if (const AudioStreamComponent* sourceAudio =
+					dynamic_cast<const AudioStreamComponent*>(component.get()))
+				{
+					AudioStreamComponent* targetAudio =
+						clone->AddComponent<AudioStreamComponent>();
+					targetAudio->SetAudioPath(sourceAudio->GetAudioPath());
+					targetAudio->SetLooping(sourceAudio->IsLooping());
+					targetAudio->SetAutoPlay(sourceAudio->IsAutoPlay());
+					targetAudio->SetVolume(sourceAudio->GetVolume());
+					targetAudio->SetEnabled(sourceAudio->IsEnabled());
+				}
+			}
+
+			for (const auto& child : sourceObject.children)
+			{
+				if (!self(self, *child, clone->GetId(), child->GetName()))
+				{
+					DestroyObject(clone->GetId());
+					return nullptr;
+				}
+			}
+			return clone;
+		};
+
+		return cloneTree(cloneTree, *source, parentId, source->GetName());
+	}
+
+	GameObject* Scene::DuplicateObject(ObjectId objectId)
+	{
+		const GameObject* source = FindObject(objectId);
+		if (!source)
+			return nullptr;
+
+		const ObjectId parentId = source->GetParent()
+			? source->GetParent()->GetId() : 0;
+		std::size_t sourceIndex = 0;
+		if (!GetSiblingIndex(objectId, sourceIndex))
+			return nullptr;
+
+		GameObject* duplicate = CloneObject(objectId, parentId);
+		if (!duplicate)
+			return nullptr;
+
+		SetSiblingIndex(duplicate->GetId(), sourceIndex + 1);
+		return duplicate;
 	}
 
 	bool Scene::DestroyObject(ObjectId objectId)
@@ -525,6 +679,12 @@ namespace KE
 							component["spriteSheetFrameHeight"].IsInt() &&
 							component.HasMember("spriteSheetFramesPerSecond") &&
 							component["spriteSheetFramesPerSecond"].IsNumber();
+						const bool hasSpriteSheetStartFrame =
+							component.HasMember("spriteSheetStartFrame") &&
+							component["spriteSheetStartFrame"].IsInt();
+						const bool hasSpriteFlipFields =
+							component.HasMember("flipX") && component["flipX"].IsBool() &&
+							component.HasMember("flipY") && component["flipY"].IsBool();
 						if (hasSprite || !component.HasMember("texturePath") ||
 							!component["texturePath"].IsString() ||
 							(component.HasMember("pixelsPerUnit") &&
@@ -533,7 +693,11 @@ namespace KE
 								(!component.HasMember("pixelsPerUnit") ||
 									!component["pixelsPerUnit"].IsNumber())) ||
 							(formatVersion >= SpriteSheetSceneFormatVersion &&
-								!hasSpriteSheetFields))
+								!hasSpriteSheetFields) ||
+							(formatVersion >= SpriteSheetStartFrameSceneFormatVersion &&
+								!hasSpriteSheetStartFrame) ||
+							(formatVersion >= SpriteFlipSceneFormatVersion &&
+								!hasSpriteFlipFields))
 						{
 							error = "Scene Sprite component has missing or invalid fields";
 							return false;
@@ -553,6 +717,9 @@ namespace KE
 						const int spriteSheetFrameCount =
 							formatVersion >= SpriteSheetSceneFormatVersion
 								? component["spriteSheetFrameCount"].GetInt() : 1;
+						const int spriteSheetStartFrame =
+							formatVersion >= SpriteSheetStartFrameSceneFormatVersion
+								? component["spriteSheetStartFrame"].GetInt() : 0;
 						const int spriteSheetFrameWidth =
 							formatVersion >= SpriteSheetSceneFormatVersion
 								? component["spriteSheetFrameWidth"].GetInt() : 0;
@@ -564,7 +731,12 @@ namespace KE
 								? component["spriteSheetFramesPerSecond"].GetDouble() : 12.0;
 						const float spriteSheetFramesPerSecondFloat =
 							static_cast<float>(spriteSheetFramesPerSecond);
+						const bool flipX = formatVersion >= SpriteFlipSceneFormatVersion &&
+							component["flipX"].GetBool();
+						const bool flipY = formatVersion >= SpriteFlipSceneFormatVersion &&
+							component["flipY"].GetBool();
 						if (spriteSheetFrameCount < 1 || spriteSheetFrameCount > 100000 ||
+							spriteSheetStartFrame < 0 || spriteSheetStartFrame > 100000 ||
 							spriteSheetFrameWidth < 0 || spriteSheetFrameWidth > 100000 ||
 							spriteSheetFrameHeight < 0 || spriteSheetFrameHeight > 100000 ||
 							(spriteSheetEnabled &&
@@ -584,7 +756,10 @@ namespace KE
 							component["texturePath"].GetString(),
 							component["texturePath"].GetStringLength()));
 						sprite->SetPixelsPerUnit(static_cast<float>(pixelsPerUnitValue));
+						sprite->SetFlippedHorizontally(flipX);
+						sprite->SetFlippedVertically(flipY);
 						sprite->SetSpriteSheetFrameCount(spriteSheetFrameCount);
+						sprite->SetSpriteSheetStartFrame(spriteSheetStartFrame);
 						if (spriteSheetFrameWidth > 0)
 							sprite->SetSpriteSheetFrameWidth(spriteSheetFrameWidth);
 						if (spriteSheetFrameHeight > 0)

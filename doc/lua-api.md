@@ -30,14 +30,53 @@ Os métodos usam a sintaxe Lua com `:`; `self` é passado automaticamente como p
 | `self:set_rotation(x, y, z)` | Define a rotação do Transform, em graus. |
 | `self:get_scale()` | Retorna três números: `x, y, z`. |
 | `self:set_scale(x, y, z)` | Define a escala do Transform. |
+| `self:is_active()` | Retorna `true` se o GameObject estiver ativo, ou `false` caso contrário. |
 | `self:set_active(value)` | Ativa ou desativa o GameObject. Use `true` ou `false`. |
 | `self:find_object(name)` | Procura pelo nome na mesma cena e retorna outro handle ou `nil`. |
+| `self:get_component(Component.Type)` | Retorna um handle para o componente ou `nil` se o objeto não o tiver. |
 
 As funções `set_*` não retornam valor. Os setters de posição, rotação e escala atualizam a cena para que o editor reconheça as alterações.
 
+## Componentes acessados por Lua
+
+`Component` é uma tabela de seletores: `Component.Transform`, `Component.Sprite`, `Component.Label` e `Component.AudioStream`. Passe um deles para `self:get_component(...)`. Os handles retornados oferecem métodos de leitura e escrita e não expõem diretamente os objetos C++.
+
+Todos os componentes oferecem:
+
+| Chamada | Resultado / efeito |
+| --- | --- |
+| `component:is_enabled()` | Retorna se o componente está habilitado. |
+| `component:set_enabled(value)` | Habilita ou desabilita o componente. |
+
+Métodos específicos:
+
+| Tipo | Métodos |
+| --- | --- |
+| `Transform` | `get_position()` / `set_position(x, y, z)`, `get_rotation()` / `set_rotation(x, y, z)`, `get_scale()` / `set_scale(x, y, z)`. Os getters retornam três números. |
+| `Sprite` | `get_texture_path()` / `set_texture_path(path)`, `get_pixels_per_unit()` / `set_pixels_per_unit(value)`, `is_flip_x()` / `set_flip_x(value)`, `is_flip_y()` / `set_flip_y(value)`, `is_sprite_sheet_enabled()` / `set_sprite_sheet_enabled(value)`, além de `get_*` / `set_*` para `sprite_sheet_frame_count`, `sprite_sheet_start_frame`, `sprite_sheet_frame_width`, `sprite_sheet_frame_height` e `sprite_sheet_frames_per_second`. |
+| `Label` | `get_text()` / `set_text(text)`, `get_font_path()` / `set_font_path(path)`, `get_font_size()` / `set_font_size(size)`, `get_color()` / `set_color(r, g, b, a)`. A cor usa canais de 0 a 1; `get_color()` retorna quatro números. |
+| `AudioStream` | `get_audio_path()` / `set_audio_path(path)`, `is_auto_play()` / `set_auto_play(value)`, `is_looping()` / `set_looping(value)`, `get_volume()` / `set_volume(value)` (0 a 100), `is_playing()`, `play()` e `stop()`. `play()` retorna se a reprodução foi iniciada. |
+
+Exemplo: alterar um Sprite em runtime e consultar seu Transform:
+
+```lua
+local sprite = self:get_component(Component.Sprite)
+if sprite then
+    sprite:set_flip_x(true)
+end
+
+local transform = self:get_component(Component.Transform)
+if transform then
+    local x, y, z = transform:get_position()
+    transform:set_position(x + 1, y, z)
+end
+```
+
+Chamar um método específico de outro tipo de componente gera erro Lua. Os setters preservam as validações já aplicadas pelos componentes nativos.
+
 ## Input
 
-A tabela global `Input` permite consultar o teclado durante `on_update`. Os nomes de tecla seguem os nomes de scancode aceitos pelo SDL, como `"a"`, `"space"`, `"left"` e `"left shift"`.
+A tabela global `Input` permite consultar teclado e mouse durante `on_update`. Os nomes de tecla seguem os nomes de scancode aceitos pelo SDL, como `"a"`, `"space"`, `"left"` e `"left shift"`.
 
 | Chamada | Resultado |
 | --- | --- |
@@ -46,6 +85,15 @@ A tabela global `Input` permite consultar o teclado durante `on_update`. Os nome
 | `Input.key_released(key)` | `true` somente no frame em que a tecla for solta. |
 
 As consultas de pressed/released registram transições SDL; eventos de repetição do teclado não geram novos presses. Uma tecla desconhecida causa um erro Lua com o nome do argumento. Ao perder o foco da janela, o estado de teclas mantidas é limpo.
+
+| Chamada | Resultado |
+| --- | --- |
+| `Input.mouse_button_down(button)` | `true` enquanto o botão estiver mantido pressionado. |
+| `Input.mouse_button_pressed(button)` | `true` somente no frame em que o botão for pressionado. |
+| `Input.mouse_button_released(button)` | `true` somente no frame em que o botão for solto. |
+| `Input.mouse_position()` | Retorna dois números inteiros: `x, y` em pixels relativos à janela, com origem no canto superior esquerdo. |
+
+Os nomes dos botões são `"left"`, `"middle"`, `"right"`, `"x1"` e `"x2"`. Um nome desconhecido gera erro Lua. No editor, a posição é relativa à janela inteira, não ao painel Game.
 
 ## Exemplo
 
@@ -64,6 +112,10 @@ function on_update(self, dt)
     end
     if Input.key_pressed("space") then
         print("Pulo!")
+    end
+    if Input.mouse_button_pressed("left") then
+        local mouseX, mouseY = Input.mouse_position()
+        print("Clique em " .. mouseX .. ", " .. mouseY)
     end
     self:set_position(x, y, z)
 end

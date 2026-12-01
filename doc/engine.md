@@ -45,7 +45,9 @@ No editor, a cena aberta para edição não é atualizada como jogo. Ao iniciar 
 
 Entre objetos irmãos, a ordem numérica menor é desenhada por último e aparece por cima. No painel Objects, arraste um objeto para antes/depois de outro irmão; também é possível definir a posição numérica em **Render Order**, no painel Properties. A reordenação não altera o parent do objeto.
 
-As cenas são armazenadas como JSON versionado com extensão `.scene`. O formato atual é versão 8 e o carregador também aceita versões anteriores de 1 a 7. Componentes e propriedades suportados estão listados em [Componentes](./components.md).
+No painel Objects, use **Ctrl+C** para copiar, **Ctrl+V** para colar como irmão do objeto selecionado e **Ctrl+D** para duplicar. O menu de contexto do botão direito oferece as mesmas ações. A cópia inclui recursivamente todos os filhos e componentes e gera IDs novos; o clipboard permanece disponível entre cenas enquanto o editor estiver aberto.
+
+As cenas são armazenadas como JSON versionado com extensão `.scene`. O formato atual é versão 10 e o carregador também aceita versões anteriores de 1 a 9. Componentes e propriedades suportados estão listados em [Componentes](./components.md).
 
 O asset root da cena é usado para resolver caminhos relativos de texturas e scripts. O editor configura esse caminho ao abrir ou executar uma cena de projeto.
 

@@ -30,7 +30,8 @@ No editor, os valores são alterados no painel Properties. Em C++, as propriedad
 
 - `SetTexturePath(path)` escolhe a imagem; o caminho é serializado junto com o componente.
 - `SetPixelsPerUnit(value)` define quantos pixels da imagem correspondem a uma unidade do mundo; o padrão é `100`. Por exemplo, uma textura de 200 × 100 pixels ocupa 2 × 1 unidades antes da escala do Transform.
-- **Sprite Sheet** habilita a animação automática em loop. Configure a quantidade de quadros, a largura e altura de cada quadro em pixels e a taxa em quadros por segundo (padrão: `12`). Os quadros são lidos da esquerda para a direita e de cima para baixo; a quantidade deve caber na textura. O tamanho do Sprite passa a usar as dimensões de um quadro.
+- **Flip X** espelha a imagem horizontalmente e **Flip Y** espelha verticalmente; as opções também se aplicam aos quadros do Sprite Sheet.
+- **Sprite Sheet** habilita a animação automática em loop. Configure o índice inicial zero-based, a quantidade de quadros, a largura e altura de cada quadro em pixels e a taxa em quadros por segundo (padrão: `12`). A contagem indica quantos quadros consecutivos usar a partir do índice inicial; por exemplo, início `5` e contagem `3` percorrem os quadros `5`, `6` e `7`. Os quadros são lidos da esquerda para a direita e de cima para baixo; o intervalo deve caber na textura. O tamanho do Sprite passa a usar as dimensões de um quadro.
 - Caminhos relativos são resolvidos em relação ao asset root da cena. Se não houver asset root, são resolvidos pelo diretório de trabalho.
 - O editor oferece um seletor de texturas para arquivos PNG, JPG/JPEG, BMP e TGA.
 - Uma imagem vazia ou que ainda não pode ser carregada não produz desenho.
@@ -68,7 +69,9 @@ No editor, selecione **AudioStream** pelo menu **Add Component** e escolha o arq
 - `SetScriptPath(path)` define o arquivo; caminhos relativos usam o asset root da cena.
 - No primeiro update habilitado, o componente carrega o arquivo e chama `on_start(self)`, se definida.
 - A cada update seguinte, chama `on_update(self, dt)`, se definida.
-- Em `on_update`, a tabela global `Input` oferece `key_down`, `key_pressed` e `key_released` para consultar o teclado.
+- Em `on_update`, a tabela global `Input` oferece consultas para teclado e mouse, incluindo estado e transições de botões, além da posição do mouse em pixels relativos à janela.
+- O estado ativo do GameObject pode ser consultado com `self:is_active()` e alterado com `self:set_active(value)`.
+- Scripts podem obter `Transform`, `Sprite`, `Label` e `AudioStream` com `self:get_component(Component.Tipo)` e alterar suas propriedades por meio de métodos Lua; consulte [Lua API](./lua-api.md) para a lista.
 - As funções de callback são opcionais. Um erro de carregamento ou callback é enviado ao log e interrompe a execução daquele componente.
 
 As funções acessíveis ao script e os detalhes do argumento `self` estão em [Lua API](./lua-api.md).

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,27 @@ namespace Editor
 {
 	class GameObjectsWindow : public KE::ImWindow
 	{
+	private:
+		enum class ObjectAction
+		{
+			None,
+			Copy,
+			Paste,
+			Duplicate,
+			Delete
+		};
+
+		struct PendingObjectAction
+		{
+			ObjectAction action = ObjectAction::None;
+			KE::ObjectId objectId = 0;
+			KE::ObjectId parentId = 0;
+			KE::ObjectId anchorId = 0;
+		};
+
+		inline static std::unique_ptr<KE::Scene> clipboardScene;
+		inline static KE::ObjectId clipboardObjectId = 0;
+
 	public:
 		GameObjectsWindow() : KE::ImWindow("Objects", 0, 19, 172, 334, true, false, KE::DockSide::LEFT_TOP)
 		{
@@ -87,18 +109,23 @@ namespace Editor
 				selectedSceneObjectId = 0;
 			}
 			ImGui::EndDisabled();
+			ImGui::TextDisabled("Right-click an object for Copy, Paste, and Duplicate");
 
 			ImGui::Separator();
+			PendingObjectAction pendingObjectAction;
+			RenderKeyboardShortcuts(*scene, pendingObjectAction);
 			if (scene->GetRootObjects().empty())
 				ImGui::TextDisabled("Scene is empty");
 			else
 			{
 				PendingReorder pendingReorder;
 				for (const auto& object : scene->GetRootObjects())
-					RenderObject(*object, pendingReorder);
+					RenderObject(*object, pendingReorder, pendingObjectAction);
 				if (pendingReorder.sourceId != 0)
 					ApplyPendingReorder(*scene, pendingReorder);
 			}
+			if (pendingObjectAction.action != ObjectAction::None)
+				ApplyPendingObjectAction(*scene, pendingObjectAction);
 			DeselectOnBackgroundClick();
 		}
 
@@ -145,6 +172,124 @@ namespace Editor
 				--targetIndex;
 			scene.SetSiblingIndex(source->GetId(),
 				targetIndex + (pending.placeAfter ? 1 : 0));
+		}
+
+		static bool CanPaste()
+		{
+			return clipboardScene && clipboardObjectId != 0 &&
+				clipboardScene->FindObject(clipboardObjectId) != nullptr;
+		}
+
+		static bool CanPasteAsSibling(const KE::Scene& scene,
+			KE::ObjectId targetObjectId)
+		{
+			return CanPaste() &&
+				(targetObjectId == 0 || scene.FindObject(targetObjectId) != nullptr);
+		}
+
+		static void QueuePaste(const KE::Scene& scene, KE::ObjectId targetObjectId,
+			PendingObjectAction& pending)
+		{
+			if (!CanPasteAsSibling(scene, targetObjectId))
+				return;
+
+			const KE::GameObject* target = scene.FindObject(targetObjectId);
+			pending.action = ObjectAction::Paste;
+			pending.objectId = clipboardObjectId;
+			if (target)
+			{
+				const KE::GameObject* destinationParent = target->GetParent();
+				pending.parentId = destinationParent ? destinationParent->GetId() : 0;
+				pending.anchorId = target->GetId();
+			}
+		}
+
+		static void RenderKeyboardShortcuts(KE::Scene& scene,
+			PendingObjectAction& pending)
+		{
+			const ImGuiIO& io = ImGui::GetIO();
+			if (!ImGui::IsWindowFocused() || io.WantTextInput || !io.KeyCtrl)
+				return;
+
+			if (ImGui::IsKeyPressed(ImGuiKey_C, false) &&
+				scene.FindObject(selectedSceneObjectId))
+			{
+				pending.action = ObjectAction::Copy;
+				pending.objectId = selectedSceneObjectId;
+			}
+			else if (ImGui::IsKeyPressed(ImGuiKey_V, false) &&
+				CanPasteAsSibling(scene, selectedSceneObjectId))
+				QueuePaste(scene, selectedSceneObjectId, pending);
+			else if (ImGui::IsKeyPressed(ImGuiKey_D, false) &&
+				scene.FindObject(selectedSceneObjectId))
+			{
+				pending.action = ObjectAction::Duplicate;
+				pending.objectId = selectedSceneObjectId;
+			}
+		}
+
+		static void ApplyPendingObjectAction(KE::Scene& scene,
+			const PendingObjectAction& pending)
+		{
+			switch (pending.action)
+			{
+			case ObjectAction::Copy:
+				if (scene.FindObject(pending.objectId))
+				{
+					std::unique_ptr<KE::Scene> copiedScene(new KE::Scene("Clipboard"));
+					KE::GameObject* copiedObject = copiedScene->CloneObjectFrom(
+						scene, pending.objectId);
+					if (!copiedObject)
+					{
+						LOG_ERROR("Could not copy GameObject and its children");
+						break;
+					}
+					clipboardObjectId = copiedObject->GetId();
+					clipboardScene = std::move(copiedScene);
+				}
+				break;
+			case ObjectAction::Paste:
+			{
+				const KE::GameObject* copiedObject = clipboardScene
+					? clipboardScene->FindObject(pending.objectId) : nullptr;
+				if (!copiedObject)
+				{
+					LOG_ERROR("Could not paste GameObject: clipboard is unavailable");
+					break;
+				}
+				const std::string pastedName = copiedObject->GetName() + " Copy";
+				KE::GameObject* pasted = scene.CloneObjectFrom(*clipboardScene,
+					pending.objectId, pending.parentId);
+				if (!pasted)
+				{
+					LOG_ERROR("Could not paste GameObject and its children");
+					break;
+				}
+				pasted->SetName(pastedName);
+				std::size_t anchorIndex = 0;
+				if (scene.GetSiblingIndex(pending.anchorId, anchorIndex))
+					scene.SetSiblingIndex(pasted->GetId(), anchorIndex + 1);
+				selectedSceneObjectId = pasted->GetId();
+				break;
+			}
+			case ObjectAction::Duplicate:
+			{
+				KE::GameObject* duplicate = scene.DuplicateObject(pending.objectId);
+				if (!duplicate)
+				{
+					LOG_ERROR("Could not duplicate GameObject and its children");
+					break;
+				}
+				selectedSceneObjectId = duplicate->GetId();
+				break;
+			}
+			case ObjectAction::Delete:
+				if (scene.DestroyObject(pending.objectId))
+					selectedSceneObjectId = 0;
+				break;
+			case ObjectAction::None:
+				break;
+			}
 		}
 
 		static void RenderSceneSelector(KE::SceneManager& sceneManager, KE::Scene& scene)
@@ -276,7 +421,8 @@ namespace Editor
 			}
 		}
 
-		static void RenderObject(KE::GameObject& object, PendingReorder& pendingReorder)
+		static void RenderObject(KE::GameObject& object, PendingReorder& pendingReorder,
+			PendingObjectAction& pendingObjectAction)
 		{
 			ImGui::PushID(std::to_string(object.GetId()).c_str());
 			ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow |
@@ -293,6 +439,32 @@ namespace Editor
 			const ImVec2 rowMax = ImGui::GetItemRectMax();
 			if (ImGui::IsItemClicked())
 				selectedSceneObjectId = object.GetId();
+			if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+				selectedSceneObjectId = object.GetId();
+			if (ImGui::BeginPopupContextItem("GameObjectContextMenu",
+				ImGuiPopupFlags_MouseButtonRight))
+			{
+				if (ImGui::MenuItem("Copy", "Ctrl+C"))
+				{
+					pendingObjectAction.action = ObjectAction::Copy;
+					pendingObjectAction.objectId = object.GetId();
+				}
+				if (ImGui::MenuItem("Paste as Sibling", "Ctrl+V", false,
+					CanPasteAsSibling(*object.GetScene(), object.GetId())))
+					QueuePaste(*object.GetScene(), object.GetId(), pendingObjectAction);
+				if (ImGui::MenuItem("Duplicate", "Ctrl+D"))
+				{
+					pendingObjectAction.action = ObjectAction::Duplicate;
+					pendingObjectAction.objectId = object.GetId();
+				}
+				ImGui::Separator();
+				if (ImGui::MenuItem("Delete"))
+				{
+					pendingObjectAction.action = ObjectAction::Delete;
+					pendingObjectAction.objectId = object.GetId();
+				}
+				ImGui::EndPopup();
+			}
 			if (ImGui::BeginDragDropSource())
 			{
 				const KE::ObjectId draggedId = object.GetId();
@@ -324,7 +496,7 @@ namespace Editor
 			if (hasChildren && open)
 			{
 				for (const auto& child : object.GetChildren())
-					RenderObject(*child, pendingReorder);
+					RenderObject(*child, pendingReorder, pendingObjectAction);
 				ImGui::TreePop();
 			}
 			ImGui::PopID();

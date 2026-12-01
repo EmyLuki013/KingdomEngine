@@ -18,8 +18,11 @@ namespace KE
 	SpriteComponent::SpriteComponent(GameObject* gameObject)
 		: Component(gameObject)
 		, pixelsPerUnit(100.0f)
+		, flipX(false)
+		, flipY(false)
 		, spriteSheetEnabled(false)
 		, spriteSheetFrameCount(1)
+		, spriteSheetStartFrame(0)
 		, spriteSheetFrameWidth(0)
 		, spriteSheetFrameHeight(0)
 		, spriteSheetFramesPerSecond(12.0f)
@@ -40,7 +43,7 @@ namespace KE
 		sprite.reset();
 		texture.reset();
 		resolvedTexturePath.clear();
-		currentSpriteSheetFrame = 0;
+		currentSpriteSheetFrame = spriteSheetStartFrame;
 		spriteSheetElapsedTime = 0.0f;
 		invalidSpriteSheetConfigurationLogged = false;
 		texturePath = value;
@@ -84,6 +87,24 @@ namespace KE
 		MarkDirty();
 	}
 
+	void SpriteComponent::SetFlippedHorizontally(bool value)
+	{
+		if (flipX == value)
+			return;
+
+		flipX = value;
+		MarkDirty();
+	}
+
+	void SpriteComponent::SetFlippedVertically(bool value)
+	{
+		if (flipY == value)
+			return;
+
+		flipY = value;
+		MarkDirty();
+	}
+
 	void SpriteComponent::SetSpriteSheetEnabled(bool value)
 	{
 		if (spriteSheetEnabled == value)
@@ -91,7 +112,7 @@ namespace KE
 
 		spriteSheetEnabled = value;
 		spriteSheetElapsedTime = 0.0f;
-		currentSpriteSheetFrame = 0;
+		currentSpriteSheetFrame = spriteSheetStartFrame;
 		invalidSpriteSheetConfigurationLogged = false;
 		if (value && texture && (spriteSheetFrameWidth <= 0 || spriteSheetFrameHeight <= 0))
 		{
@@ -112,7 +133,24 @@ namespace KE
 			return;
 
 		spriteSheetFrameCount = value;
-		currentSpriteSheetFrame %= value;
+		currentSpriteSheetFrame = spriteSheetStartFrame;
+		spriteSheetElapsedTime = 0.0f;
+		invalidSpriteSheetConfigurationLogged = false;
+		MarkDirty();
+	}
+
+	void SpriteComponent::SetSpriteSheetStartFrame(int value)
+	{
+		if (value < 0 || value > 100000)
+		{
+			LOG_WARN("Ignoring invalid Sprite Sheet start frame");
+			return;
+		}
+		if (spriteSheetStartFrame == value)
+			return;
+
+		spriteSheetStartFrame = value;
+		currentSpriteSheetFrame = value;
 		spriteSheetElapsedTime = 0.0f;
 		invalidSpriteSheetConfigurationLogged = false;
 		MarkDirty();
@@ -181,10 +219,13 @@ namespace KE
 	{
 		return !spriteSheetEnabled ||
 			(texture && spriteSheetFrameCount > 0 &&
+				spriteSheetStartFrame >= 0 &&
 				spriteSheetFrameWidth > 0 && spriteSheetFrameHeight > 0 &&
 				spriteSheetFrameWidth <= texture->GetWidth() &&
 				spriteSheetFrameHeight <= texture->GetHeight() &&
-				spriteSheetFrameCount <= GetSpriteSheetFrameCapacity() &&
+				spriteSheetStartFrame < GetSpriteSheetFrameCapacity() &&
+				spriteSheetFrameCount <=
+					GetSpriteSheetFrameCapacity() - spriteSheetStartFrame &&
 				std::isfinite(spriteSheetFramesPerSecond) &&
 				spriteSheetFramesPerSecond > 0.0f);
 	}
@@ -202,8 +243,9 @@ namespace KE
 		spriteSheetElapsedTime = static_cast<float>(std::fmod(elapsed, frameDuration));
 		const int framesToAdvance = static_cast<int>(
 			std::fmod(framesElapsed, spriteSheetFrameCount));
-		currentSpriteSheetFrame = (currentSpriteSheetFrame + framesToAdvance) %
-			spriteSheetFrameCount;
+		const int animationFrame = currentSpriteSheetFrame - spriteSheetStartFrame;
+		currentSpriteSheetFrame = spriteSheetStartFrame +
+			(animationFrame + framesToAdvance) % spriteSheetFrameCount;
 	}
 
 	void SpriteComponent::PrepareRender()
@@ -271,23 +313,34 @@ namespace KE
 		const glm::vec3 size(spriteSize.x, spriteSize.y, 1.0f);
 		const glm::mat4 modelTransform = viewProjection * worldTransform *
 			glm::scale(glm::mat4(1.0f), size);
-		if (!spriteSheetEnabled)
+		glm::vec4 textureRect(0.0f, 0.0f, 1.0f, 1.0f);
+		if (spriteSheetEnabled)
 		{
-			sprite->Draw(modelTransform);
-			return;
+			const int columns = texture->GetWidth() / spriteSheetFrameWidth;
+			const int frameColumn = currentSpriteSheetFrame % columns;
+			const int frameRow = currentSpriteSheetFrame / columns;
+			const float u = static_cast<float>(frameColumn * spriteSheetFrameWidth) /
+				static_cast<float>(texture->GetWidth());
+			const float v = 1.0f -
+				static_cast<float>((frameRow + 1) * spriteSheetFrameHeight) /
+				static_cast<float>(texture->GetHeight());
+			textureRect = glm::vec4(
+				u, v,
+				static_cast<float>(spriteSheetFrameWidth) /
+					static_cast<float>(texture->GetWidth()),
+				static_cast<float>(spriteSheetFrameHeight) /
+					static_cast<float>(texture->GetHeight()));
 		}
-
-		const int columns = texture->GetWidth() / spriteSheetFrameWidth;
-		const int frameColumn = currentSpriteSheetFrame % columns;
-		const int frameRow = currentSpriteSheetFrame / columns;
-		const float u = static_cast<float>(frameColumn * spriteSheetFrameWidth) /
-			static_cast<float>(texture->GetWidth());
-		const float v = 1.0f - static_cast<float>((frameRow + 1) * spriteSheetFrameHeight) /
-			static_cast<float>(texture->GetHeight());
-		const glm::vec4 textureRect(
-			u, v,
-			static_cast<float>(spriteSheetFrameWidth) / static_cast<float>(texture->GetWidth()),
-			static_cast<float>(spriteSheetFrameHeight) / static_cast<float>(texture->GetHeight()));
+		if (flipX)
+		{
+			textureRect.x += textureRect.z;
+			textureRect.z = -textureRect.z;
+		}
+		if (flipY)
+		{
+			textureRect.y += textureRect.w;
+			textureRect.w = -textureRect.w;
+		}
 		sprite->Draw(modelTransform, textureRect);
 	}
 }

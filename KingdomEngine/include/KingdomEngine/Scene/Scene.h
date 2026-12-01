@@ -25,6 +25,10 @@ namespace KE
 		void ClearDirty() { dirty = false; }
 
 		GameObject* CreateObject(const std::string& objectName, ObjectId parentId = 0);
+		GameObject* CloneObject(ObjectId objectId, ObjectId parentId = 0);
+		GameObject* CloneObjectFrom(const Scene& sourceScene, ObjectId objectId,
+			ObjectId parentId = 0);
+		GameObject* DuplicateObject(ObjectId objectId);
 		bool DestroyObject(ObjectId objectId);
 		GameObject* FindObject(ObjectId objectId);
 		const GameObject* FindObject(ObjectId objectId) const;

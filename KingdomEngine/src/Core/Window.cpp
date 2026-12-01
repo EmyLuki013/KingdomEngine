@@ -85,6 +85,7 @@ namespace KE
 			if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE && event.window.windowID == SDL_GetWindowID(window))
 				DISPATCH_EVENT(EventType::WindowClose);
 		}
+		Input::UpdateMousePosition();
 	}
 
 	void Window::Update()

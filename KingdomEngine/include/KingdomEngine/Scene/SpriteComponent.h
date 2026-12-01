@@ -23,10 +23,16 @@ namespace KE
 		int GetTextureHeight() const;
 		float GetPixelsPerUnit() const { return pixelsPerUnit; }
 		void SetPixelsPerUnit(float value);
+		bool IsFlippedHorizontally() const { return flipX; }
+		void SetFlippedHorizontally(bool value);
+		bool IsFlippedVertically() const { return flipY; }
+		void SetFlippedVertically(bool value);
 		bool IsSpriteSheetEnabled() const { return spriteSheetEnabled; }
 		void SetSpriteSheetEnabled(bool value);
 		int GetSpriteSheetFrameCount() const { return spriteSheetFrameCount; }
 		void SetSpriteSheetFrameCount(int value);
+		int GetSpriteSheetStartFrame() const { return spriteSheetStartFrame; }
+		void SetSpriteSheetStartFrame(int value);
 		int GetSpriteSheetFrameWidth() const { return spriteSheetFrameWidth; }
 		void SetSpriteSheetFrameWidth(int value);
 		int GetSpriteSheetFrameHeight() const { return spriteSheetFrameHeight; }
@@ -43,8 +49,11 @@ namespace KE
 		std::string texturePath;
 		std::string resolvedTexturePath;
 		float pixelsPerUnit;
+		bool flipX;
+		bool flipY;
 		bool spriteSheetEnabled;
 		int spriteSheetFrameCount;
+		int spriteSheetStartFrame;
 		int spriteSheetFrameWidth;
 		int spriteSheetFrameHeight;
 		float spriteSheetFramesPerSecond;
