@@ -53,6 +53,8 @@ O asset root da cena é usado para resolver caminhos relativos de texturas e scr
 
 Dear ImGui é integrado pelo `ImGuiManager`. O editor registra suas janelas e menus com os respectivos managers, que cuidam do ciclo de renderização e do dockspace.
 
+No Viewport, a barra de ferramentas oferece seleção, mover, rotacionar e escalar, também acessíveis por `Q`, `W`, `E` e `R`. Com um objeto selecionado, arraste as alças do gizmo para editar o Transform: mover usa os eixos globais X/Y ou o centro para mover livremente; rotação altera o eixo Z; escala usa os eixos locais X/Y. A roda do mouse controla o zoom e `Ctrl` + botão direito move a câmera. O gizmo e os ícones são desenhados pelo ImGui, sem texturas ou bibliotecas adicionais.
+
 ## Scripts
 
 Scripts são arquivos Lua associados a um GameObject por `ScriptComponent`. Cada componente cria seu próprio estado Lua e abre as bibliotecas padrão. A API exposta aos scripts é pequena e focada no próprio objeto e em localizar outro objeto da mesma cena; não há binding geral das classes C++ para Lua.
