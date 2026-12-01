@@ -8,6 +8,7 @@
 #include <KingdomEngine/Renderer/OpenGL/TextureManager.h>
 
 #include "KingdomEditor/ImWindows/CodeEditorWindow.h"
+#include "KingdomEditor/ImWindows/MarkdownWindow.h"
 #include "KingdomEditor/Project/ProjectManager.h"
 #include "KingdomEditor/Utils/Globals.h"
 #include "KingdomEditor/Utils/SceneFileUtils.h"
@@ -964,6 +965,21 @@ namespace Editor
 			{
 				Globals::PROJECT_CHANGED = true;
 				SET_IM_WINDOW_VISIBLE("Project Configuration", true);
+				return;
+			}
+
+			if (GetExtension(path) == ".md")
+			{
+				auto* markdownWindow = dynamic_cast<MarkdownWindow*>(
+					KE::ImWindowManager::Get().GetWindow("Markdown"));
+				if (!markdownWindow)
+				{
+					LOG_ERROR("Markdown window was not found");
+					return;
+				}
+
+				if (markdownWindow->OpenFile(path))
+					KE::ImWindowManager::Get().FocusWindow("Markdown");
 				return;
 			}
 

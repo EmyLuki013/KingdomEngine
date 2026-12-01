@@ -8,11 +8,13 @@
     "cStandard": "c++17",
     "compiler": "g++",
     "filesDir": [
-        "src/"
+        "src/",
+        "../md4c/src/"
     ],
     "includesDir": [
         "include/ImGui/",
-		"../SDL2/include/SDL/"
+		"../SDL2/include/SDL/",
+        "../md4c/include/"
     ],
     "libsDir": [
         "../SDL2/lib/"

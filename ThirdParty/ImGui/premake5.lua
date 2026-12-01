@@ -8,13 +8,16 @@ project "DearImGui"
 	files
 	{
 		"include/**.h",
-		"src/**.cpp"
+		"src/**.cpp",
+		"../md4c/src/md4c.c",
+		"../md4c/src/entity.c"
 	}
 
 	includedirs
 	{
 		"include/ImGui",
-		"../SDL2/include/SDL"
+		"../SDL2/include/SDL",
+		"../md4c/include"
 	}
 	
 	postbuildcommands

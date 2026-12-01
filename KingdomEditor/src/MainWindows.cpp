@@ -7,6 +7,7 @@
 #include <KingdomEditor/ImWindows/GameWindow.h>
 #include <KingdomEditor/ImWindows/DetailsPanelWindow.h>
 #include <KingdomEditor/ImWindows/ContentBrowserWindow.h>
+#include <KingdomEditor/ImWindows/MarkdownWindow.h>
 #include <KingdomEditor/ImWindows/ConsoleWindow.h>
 #include <KingdomEditor/ImWindows/ConfigWindow.h>
 #include <KingdomEditor/ImWindows/BuildProgressBar.h>
@@ -23,6 +24,7 @@ namespace Editor
 	GameWindow gameWindow;
 	DetailsPanelWindow detailsPanelWindow;
 	ContentBrowserWindow contentBrowserWindow;
+	MarkdownWindow markdownWindow;
 	ConsoleWindow consoleWindow;
 	ConfigWindow configWindow;
 	BuildProgressBar buildProgressBar;

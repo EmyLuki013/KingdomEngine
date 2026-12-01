@@ -94,6 +94,7 @@ project "KingdomEditor"
 		"%{prj.name}/include",
 		"KingdomEngine/include",
 		"ThirdParty/ImGui/include",
+		"ThirdParty/md4c/include",
 		"ThirdParty/spdlog/include",
 		"ThirdParty/SDL2/include",
 		"ThirdParty/GLM/include",
