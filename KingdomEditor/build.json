@@ -38,6 +38,7 @@
 		"SDL2main",
         "SDL2",
         "SDL2_ttf",
+        "SDL2_mixer",
         "opengl32",
 		"gdi32",
         "winmm",
@@ -65,6 +66,7 @@
     "postBuildCommands": [
         "copy build\\KingdomEditor\\distribution\\x64\\KingdomEditor.exe bin\\KingdomEditor.exe",
         "copy /Y ..\\ThirdParty\\SDL2\\lib\\SDL2.dll bin\\SDL2.dll",
-        "copy /Y ..\\ThirdParty\\SDL2\\lib\\SDL2_ttf.dll bin\\SDL2_ttf.dll"
+        "copy /Y ..\\ThirdParty\\SDL2\\lib\\SDL2_ttf.dll bin\\SDL2_ttf.dll",
+        "copy /Y ..\\ThirdParty\\SDL2\\lib\\SDL2_mixer.dll bin\\SDL2_mixer.dll"
     ]
 }

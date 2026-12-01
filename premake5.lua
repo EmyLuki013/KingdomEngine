@@ -111,6 +111,7 @@ project "KingdomEditor"
 		"DearImGui",
 		"ThirdParty/SDL2/lib/SDL2main.lib",
 		"ThirdParty/SDL2/lib/SDL2_ttf.lib",
+		"ThirdParty/SDL2/lib/SDL2_mixer.lib",
 		"ThirdParty/SDL2/lib/SDL2.lib",
 		"ThirdParty/Lua/lua55.lib",
 		"opengl32.lib",
@@ -134,7 +135,8 @@ project "KingdomEditor"
 	{
 		'copy /Y "..\\build\\KingdomEditor.exe" "..\\bin"',
 		'copy /Y "..\\ThirdParty\\SDL2\\lib\\SDL2.dll" "..\\bin"',
-		'copy /Y "..\\ThirdParty\\SDL2\\lib\\SDL2_ttf.dll" "..\\bin"'
+		'copy /Y "..\\ThirdParty\\SDL2\\lib\\SDL2_ttf.dll" "..\\bin"',
+		'copy /Y "..\\ThirdParty\\SDL2\\lib\\SDL2_mixer.dll" "..\\bin"'
 	}
 	
 	filter "system:windows"

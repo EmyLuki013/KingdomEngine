@@ -100,7 +100,8 @@ namespace Editor
                 directory = MakeProjectRelativePath(directory, projectDirectory);
 
             const std::vector<std::string> libraries = {
-                "KingdomEngine", "lua55", "DearImGui", "SDL2main", "SDL2_ttf", "SDL2", "opengl32", "gdi32",
+                "KingdomEngine", "lua55", "DearImGui", "SDL2main", "SDL2_ttf", "SDL2_mixer", "SDL2",
+                "opengl32", "gdi32",
                 "winmm", "imm32", "version", "setupapi", "ole32", "oleaut32", "shell32",
                 "dinput8", "dxguid", "user32", "kernel32", "advapi32"
             };
@@ -108,6 +109,8 @@ namespace Editor
                 (sdlLibraryDirectory / "SDL2.dll").string(), projectDirectory);
             const std::string sdl2TtfDllPath = MakeProjectRelativePath(
                 (sdlLibraryDirectory / "SDL2_ttf.dll").string(), projectDirectory);
+            const std::string sdl2MixerDllPath = MakeProjectRelativePath(
+                (sdlLibraryDirectory / "SDL2_mixer.dll").string(), projectDirectory);
             const std::string defaultFontPath = MakeProjectRelativePath(
                 (engineDirectory / "resources/fonts/Roboto-Regular.ttf").string(), projectDirectory);
             const std::vector<std::string> defines = {
@@ -140,6 +143,8 @@ namespace Editor
                    << "\\\" \\\"build\\\\SDL2.dll\\\"\",\n"
                    << "        \"copy /Y \\\"" << EscapeJson(ToWindowsPath(sdl2TtfDllPath))
                    << "\\\" \\\"build\\\\SDL2_ttf.dll\\\"\",\n"
+                   << "        \"copy /Y \\\"" << EscapeJson(ToWindowsPath(sdl2MixerDllPath))
+                   << "\\\" \\\"build\\\\SDL2_mixer.dll\\\"\",\n"
                    << "        \"if not exist \\\"build\\\\resources\\\\fonts\\\" mkdir "
                    << "\\\"build\\\\resources\\\\fonts\\\"\",\n"
                    << "        \"copy /Y \\\"" << EscapeJson(ToWindowsPath(defaultFontPath))

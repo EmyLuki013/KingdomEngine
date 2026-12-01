@@ -12,6 +12,7 @@
 #include <KingdomEngine/Scene/Component.h>
 #include <KingdomEngine/Scene/Transform.h>
 #include <KingdomEngine/Scene/GameObject.h>
+#include <KingdomEngine/Scene/AudioStreamComponent.h>
 #include <KingdomEngine/Scene/LabelComponent.h>
 #include <KingdomEngine/Scene/SpriteComponent.h>
 #include <KingdomEngine/Scene/ScriptComponent.h>

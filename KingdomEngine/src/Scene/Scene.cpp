@@ -1,4 +1,5 @@
 #include "KingdomEngine/Scene/Scene.h"
+#include "KingdomEngine/Scene/AudioStreamComponent.h"
 #include "KingdomEngine/Scene/LabelComponent.h"
 #include "KingdomEngine/Scene/ScriptComponent.h"
 #include "KingdomEngine/Scene/SpriteComponent.h"
@@ -20,10 +21,11 @@ namespace KE
 	namespace
 	{
 		constexpr const char* SceneFormat = "KingdomEngineScene";
-		constexpr unsigned SceneFormatVersion = 4;
+		constexpr unsigned SceneFormatVersion = 5;
 		constexpr unsigned ComponentSceneFormatVersion = 2;
 		constexpr unsigned ScriptSceneFormatVersion = 3;
 		constexpr unsigned LabelSceneFormatVersion = 4;
+		constexpr unsigned AudioStreamSceneFormatVersion = 5;
 		constexpr unsigned LegacySceneFormatVersion = 1;
 		constexpr unsigned MaxHierarchyDepth = 256;
 
@@ -117,6 +119,23 @@ namespace KE
 					writer.Key("fontSize");
 					writer.Int(label->GetFontSize());
 					WriteVector4(writer, "color", label->GetColor());
+					writer.EndObject();
+				}
+				else if (const AudioStreamComponent* audioStream =
+					dynamic_cast<const AudioStreamComponent*>(component.get()))
+				{
+					writer.StartObject();
+					writer.Key("type");
+					writer.String("AudioStream");
+					writer.Key("enabled");
+					writer.Bool(audioStream->IsEnabled());
+					writer.Key("audioPath");
+					writer.String(audioStream->GetAudioPath().c_str(),
+						static_cast<rapidjson::SizeType>(audioStream->GetAudioPath().size()));
+					writer.Key("looping");
+					writer.Bool(audioStream->IsLooping());
+					writer.Key("volume");
+					writer.Double(audioStream->GetVolume());
 					writer.EndObject();
 				}
 			}
@@ -432,6 +451,7 @@ namespace KE
 				bool hasSprite = false;
 				bool hasScript = false;
 				bool hasLabel = false;
+				bool hasAudioStream = false;
 				for (const auto& component : source["components"].GetArray())
 				{
 					if (!component.IsObject() ||
@@ -516,6 +536,34 @@ namespace KE
 						label->SetFontSize(component["fontSize"].GetInt());
 						label->SetColor(labelColor);
 						label->SetEnabled(component["enabled"].GetBool());
+					}
+					else if (type == "AudioStream" && formatVersion >= AudioStreamSceneFormatVersion)
+					{
+						if (hasAudioStream ||
+							!component.HasMember("audioPath") || !component["audioPath"].IsString() ||
+							!component.HasMember("looping") || !component["looping"].IsBool() ||
+							!component.HasMember("volume") || !component["volume"].IsNumber())
+						{
+							error = "Scene AudioStream component has missing or invalid fields";
+							return false;
+						}
+
+						const double volumeValue = component["volume"].GetDouble();
+						const float volume = static_cast<float>(volumeValue);
+						if (!std::isfinite(volumeValue) || !std::isfinite(volume) ||
+							volume < 0.0f || volume > 1.0f)
+						{
+							error = "Scene AudioStream volume must be between 0 and 1";
+							return false;
+						}
+						hasAudioStream = true;
+
+						AudioStreamComponent* audioStream = object->AddComponent<AudioStreamComponent>();
+						audioStream->SetAudioPath(std::string(
+							component["audioPath"].GetString(), component["audioPath"].GetStringLength()));
+						audioStream->SetLooping(component["looping"].GetBool());
+						audioStream->SetVolume(volume);
+						audioStream->SetEnabled(component["enabled"].GetBool());
 					}
 					else
 					{

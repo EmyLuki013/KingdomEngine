@@ -56,6 +56,8 @@ namespace KE
 		bool isRunning;
 		bool isGameApplication;
 		bool ttfInitialized;
+		bool mixerInitialized;
+		bool mixerInitAttempted;
 		ApplicationEvent appEvent;
 		Window window;
 		ImGuiManager& imguiManager;

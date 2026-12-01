@@ -6,6 +6,7 @@
 #include <chrono>
 #include <glm/gtc/matrix_transform.hpp>
 #include <SDL/SDL.h>
+#include <SDL/SDL_mixer.h>
 #include <SDL/SDL_ttf.h>
 
 namespace KE
@@ -16,6 +17,8 @@ namespace KE
 		: imguiManager(ImGuiManager::Get())
 	{
 		ttfInitialized = false;
+		mixerInitialized = false;
+		mixerInitAttempted = false;
 		instance = this;
 		SDL_version sdlVersion;
 		SDL_GetVersion(&sdlVersion);
@@ -29,6 +32,28 @@ namespace KE
 		REGISTER_EVENT_LISTENER(&imguiEvent);
 		
 		Renderer::Init();
+		const SDL_version* mixerVersion = Mix_Linked_Version();
+		if (mixerVersion)
+			LOG_INFO("SDL_mixer version: " + std::to_string(mixerVersion->major) + "." +
+				std::to_string(mixerVersion->minor) + "." + std::to_string(mixerVersion->patch));
+
+		const int requestedMixerCodecs = MIX_INIT_FLAC | MIX_INIT_MOD | MIX_INIT_MP3 |
+			MIX_INIT_OGG | MIX_INIT_MID | MIX_INIT_OPUS | MIX_INIT_WAVPACK;
+		const int initializedMixerCodecs = Mix_Init(requestedMixerCodecs);
+		mixerInitAttempted = true;
+		if ((initializedMixerCodecs & requestedMixerCodecs) != requestedMixerCodecs)
+			LOG_WARN("SDL_mixer could not initialize support for every optional audio codec");
+		if (Mix_OpenAudio(MIX_DEFAULT_FREQUENCY, MIX_DEFAULT_FORMAT,
+			MIX_DEFAULT_CHANNELS, 2048) == 0)
+		{
+			mixerInitialized = true;
+			LOG_INFO("SDL_mixer audio device opened");
+		}
+		else
+		{
+			LOG_ERROR("Failed to open SDL_mixer audio device: " + std::string(Mix_GetError()));
+		}
+
 		if (TTF_Init() == 0)
 		{
 			ttfInitialized = true;
@@ -49,6 +74,10 @@ namespace KE
 		StopRuntimeScene();
 		sceneManager.ClearActiveScene();
 		TextureManager::Clear();
+		if (mixerInitialized)
+			Mix_CloseAudio();
+		if (mixerInitAttempted)
+			Mix_Quit();
 		if (ttfInitialized)
 			TTF_Quit();
 		if (instance == this)

@@ -1,6 +1,6 @@
 # Componentes
 
-Os componentes adicionam comportamento a um [`GameObject`](../KingdomEngine/include/KingdomEngine/Scene/GameObject.h). No momento, a engine possui `Transform`, `Sprite`, `Label` e `Script`.
+Os componentes adicionam comportamento a um [`GameObject`](../KingdomEngine/include/KingdomEngine/Scene/GameObject.h). No momento, a engine possui `Transform`, `Sprite`, `Label`, `AudioStream` e `Script`.
 
 ## Regras gerais
 
@@ -8,7 +8,7 @@ Os componentes adicionam comportamento a um [`GameObject`](../KingdomEngine/incl
 - `GameObject::AddComponent<T>()` devolve o componente existente se já houver um daquele tipo; não cria duplicatas.
 - Componentes com `Enabled` desligado não recebem `Update`, `PrepareRender` nem `Render`.
 - Desativar o GameObject também interrompe a atualização e renderização dos filhos.
-- `Transform`, `Sprite`, `Label` e `Script` são os tipos serializados no arquivo de cena atual.
+- `Transform`, `Sprite`, `Label`, `AudioStream` e `Script` são os tipos serializados no arquivo de cena atual.
 
 ## Transform
 
@@ -46,6 +46,17 @@ No editor, adicione o componente pelo menu **Add Component** e escolha a textura
 - A posição, rotação e escala do texto vêm do `Transform` do GameObject; o texto é centralizado na origem do objeto.
 
 No editor, adicione **Label** pelo menu **Add Component** e edite texto, fonte, tamanho e cor no painel Properties.
+
+## AudioStream
+
+[`AudioStreamComponent`](../KingdomEngine/include/KingdomEngine/Scene/AudioStreamComponent.h) reproduz um arquivo de áudio durante a execução usando SDL_mixer.
+
+- `SetAudioPath(path)` escolhe o arquivo; caminhos relativos usam o asset root da cena.
+- O áudio começa quando a cena entra em execução. O loop fica ligado por padrão e pode ser alterado com `SetLooping`.
+- `SetVolume(volume)` define o volume normalizado entre 0 e 1.
+- O SDL_mixer disponibiliza um único canal de música: iniciar outro `AudioStream` substitui o que estiver tocando. Desabilitar ou remover o componente interrompe sua reprodução.
+
+No editor, selecione **AudioStream** pelo menu **Add Component** e escolha o arquivo em **Select Audio**. O seletor inclui WAV, MP3, OGG, FLAC e MIDI, formatos disponíveis na distribuição SDL_mixer incluída no projeto.
 
 ## Lua Script
 

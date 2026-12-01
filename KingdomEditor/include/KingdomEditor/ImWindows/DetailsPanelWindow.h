@@ -3,6 +3,7 @@
 
 #include <KingdomEngine/Core/Application.h>
 #include <KingdomEngine/ImGui/ImWindow.h>
+#include <KingdomEngine/Scene/AudioStreamComponent.h>
 #include <KingdomEngine/Scene/Scene.h>
 #include <KingdomEngine/Scene/LabelComponent.h>
 #include <KingdomEngine/Scene/ScriptComponent.h>
@@ -51,10 +52,15 @@ namespace Editor
 			static KE::ObjectId labelEditingObjectId = 0;
 			static const KE::Scene* labelEditingScene = nullptr;
 			static char labelTextBuffer[1024] = "";
-			static char labelFontPathBuffer[512] = "";
 			static std::filesystem::path texturePickerRoot;
 			static std::filesystem::path texturePickerDirectory;
 			static bool refreshTexturePicker = false;
+			static std::filesystem::path fontPickerRoot;
+			static std::filesystem::path fontPickerDirectory;
+			static bool refreshFontPicker = false;
+			static std::filesystem::path audioPickerRoot;
+			static std::filesystem::path audioPickerDirectory;
+			static bool refreshAudioPicker = false;
 			static std::filesystem::path scriptPickerRoot;
 			static std::vector<std::filesystem::path> scriptPickerScripts;
 			static std::string scriptPickerError;
@@ -101,6 +107,7 @@ namespace Editor
 			KE::SpriteComponent* sprite = object->GetComponent<KE::SpriteComponent>();
 			KE::ScriptComponent* script = object->GetComponent<KE::ScriptComponent>();
 			KE::LabelComponent* label = object->GetComponent<KE::LabelComponent>();
+			KE::AudioStreamComponent* audioStream = object->GetComponent<KE::AudioStreamComponent>();
 			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.42f, 0.72f, 1.0f));
 			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.20f, 0.50f, 0.82f, 1.0f));
 			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.35f, 0.64f, 1.0f));
@@ -117,6 +124,8 @@ namespace Editor
 					script = object->AddComponent<KE::ScriptComponent>();
 				if (ImGui::MenuItem("Label", nullptr, false, label == nullptr))
 					label = object->AddComponent<KE::LabelComponent>();
+				if (ImGui::MenuItem("AudioStream", nullptr, false, audioStream == nullptr))
+					audioStream = object->AddComponent<KE::AudioStreamComponent>();
 				ImGui::EndPopup();
 			}
 
@@ -141,7 +150,9 @@ namespace Editor
 					else
 						LOG_WARN("Open a project before selecting a sprite texture");
 				}
-				RenderTexturePicker(*sprite, texturePickerRoot, texturePickerDirectory, refreshTexturePicker);
+				RenderFilePicker("Select Sprite Texture", "TexturePickerEntries", "No image files in this directory",
+					texturePickerRoot, texturePickerDirectory, refreshTexturePicker, sprite->GetTexturePath(),
+					IsSupportedTexture, [&sprite](const std::string& path) { sprite->SetTexturePath(path); });
 				ImGui::SameLine();
 				if (ImGui::Button("Remove Sprite"))
 					object->RemoveComponent<KE::SpriteComponent>();
@@ -187,9 +198,6 @@ namespace Editor
 					labelEditingObjectId = object->GetId();
 					std::strncpy(labelTextBuffer, label->GetText().c_str(), sizeof(labelTextBuffer) - 1);
 					labelTextBuffer[sizeof(labelTextBuffer) - 1] = '\0';
-					std::strncpy(labelFontPathBuffer, label->GetFontPath().c_str(),
-						sizeof(labelFontPathBuffer) - 1);
-					labelFontPathBuffer[sizeof(labelFontPathBuffer) - 1] = '\0';
 				}
 
 				ImGui::TextUnformatted("Label Component");
@@ -199,8 +207,24 @@ namespace Editor
 				if (ImGui::InputTextMultiline("Text##Label", labelTextBuffer, sizeof(labelTextBuffer),
 					ImVec2(-FLT_MIN, 60.0f)))
 					label->SetText(labelTextBuffer);
-				if (ImGui::InputText("Font Path##Label", labelFontPathBuffer, sizeof(labelFontPathBuffer)))
-					label->SetFontPath(labelFontPathBuffer);
+				ImGui::TextWrapped("Font: %s",
+					label->GetFontPath().empty() ? "(engine default)" : label->GetFontPath().c_str());
+				if (ImGui::Button("Select Font"))
+				{
+					const Project* project = ProjectManager::Get().GetLoadedProject();
+					if (project)
+					{
+						fontPickerRoot = std::filesystem::path(project->properties.path).lexically_normal();
+						fontPickerDirectory = fontPickerRoot;
+						refreshFontPicker = true;
+						ImGui::OpenPopup("Select Label Font");
+					}
+					else
+						LOG_WARN("Open a project before selecting a Label font");
+				}
+				RenderFilePicker("Select Label Font", "LabelFontPickerEntries", "No font files in this directory",
+					fontPickerRoot, fontPickerDirectory, refreshFontPicker, label->GetFontPath(),
+					IsSupportedFont, [&label](const std::string& path) { label->SetFontPath(path); });
 				int labelFontSize = label->GetFontSize();
 				if (ImGui::DragInt("Font Size##Label", &labelFontSize, 1.0f, 1, 512))
 					label->SetFontSize(labelFontSize);
@@ -214,6 +238,44 @@ namespace Editor
 			{
 				labelEditingObjectId = 0;
 				labelEditingScene = nullptr;
+			}
+
+			if (audioStream)
+			{
+				if (sprite || script || label)
+					ImGui::Separator();
+				ImGui::TextUnformatted("AudioStream Component");
+				bool audioEnabled = audioStream->IsEnabled();
+				if (ImGui::Checkbox("Enabled##AudioStream", &audioEnabled))
+					audioStream->SetEnabled(audioEnabled);
+				ImGui::TextWrapped("Audio: %s",
+					audioStream->GetAudioPath().empty() ? "(none)" : audioStream->GetAudioPath().c_str());
+				if (ImGui::Button("Select Audio"))
+				{
+					const Project* project = ProjectManager::Get().GetLoadedProject();
+					if (project)
+					{
+						audioPickerRoot = std::filesystem::path(project->properties.path).lexically_normal();
+						audioPickerDirectory = audioPickerRoot;
+						refreshAudioPicker = true;
+						ImGui::OpenPopup("Select Audio Stream");
+					}
+					else
+						LOG_WARN("Open a project before selecting an AudioStream file");
+				}
+				RenderFilePicker("Select Audio Stream", "AudioStreamPickerEntries",
+					"No supported audio files in this directory", audioPickerRoot, audioPickerDirectory,
+					refreshAudioPicker, audioStream->GetAudioPath(), IsSupportedAudio,
+					[&audioStream](const std::string& path) { audioStream->SetAudioPath(path); });
+				bool looping = audioStream->IsLooping();
+				if (ImGui::Checkbox("Loop##AudioStream", &looping))
+					audioStream->SetLooping(looping);
+				float volume = audioStream->GetVolume();
+				if (ImGui::SliderFloat("Volume##AudioStream", &volume, 0.0f, 1.0f, "%.2f"))
+					audioStream->SetVolume(volume);
+				ImGui::TextDisabled("%s", audioStream->IsPlaying() ? "Playing" : "Starts when the game runs");
+				if (ImGui::Button("Remove AudioStream"))
+					object->RemoveComponent<KE::AudioStreamComponent>();
 			}
 		}
 
@@ -260,6 +322,27 @@ namespace Editor
 			});
 			return extension == ".png" || extension == ".jpg" || extension == ".jpeg" ||
 				extension == ".bmp" || extension == ".tga";
+		}
+
+		static bool IsSupportedFont(const std::filesystem::path& path)
+		{
+			std::string extension = path.extension().string();
+			std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char character)
+			{
+				return static_cast<char>(std::tolower(character));
+			});
+			return extension == ".ttf" || extension == ".otf";
+		}
+
+		static bool IsSupportedAudio(const std::filesystem::path& path)
+		{
+			std::string extension = path.extension().string();
+			std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char character)
+			{
+				return static_cast<char>(std::tolower(character));
+			});
+			return extension == ".wav" || extension == ".mp3" || extension == ".ogg" ||
+				extension == ".flac" || extension == ".mid" || extension == ".midi";
 		}
 
 		static void RenderScriptPicker(KE::ScriptComponent& script,
@@ -356,17 +439,23 @@ namespace Editor
 			return first == relative.end() || *first != "..";
 		}
 
-		static void RenderTexturePicker(KE::SpriteComponent& sprite,
-			std::filesystem::path& root, std::filesystem::path& currentDirectory, bool& refreshRequested)
+		template<typename SelectFile>
+		static void RenderFilePicker(const char* popupName, const char* entriesName,
+			const char* emptyMessage, const std::filesystem::path& root,
+			std::filesystem::path& currentDirectory, bool& refreshRequested,
+			const std::string& selectedPath, bool (*isSupported)(const std::filesystem::path&),
+			SelectFile selectFile)
 		{
-			if (!ImGui::IsPopupOpen("Select Sprite Texture"))
+			if (!ImGui::IsPopupOpen(popupName))
 				return;
 
 			ImGui::SetNextWindowSize(ImVec2(560.0f, 420.0f), ImGuiCond_Appearing);
 			ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-			if (!ImGui::BeginPopupModal("Select Sprite Texture", nullptr, ImGuiWindowFlags_NoResize))
+			if (!ImGui::BeginPopupModal(popupName, nullptr, ImGuiWindowFlags_NoResize))
 				return;
 
+			std::filesystem::path nextDirectory;
+			std::filesystem::path selectedFile;
 			if (root.empty())
 			{
 				ImGui::TextDisabled("No project is open");
@@ -393,43 +482,43 @@ namespace Editor
 
 				static std::filesystem::path cachedDirectory;
 				static std::vector<std::filesystem::path> cachedDirectories;
-				static std::vector<std::filesystem::path> cachedImages;
+				static std::vector<std::filesystem::path> cachedFiles;
 				static std::string listingError;
 				static bool cacheIsValid = false;
 				if (refreshRequested || !cacheIsValid || cachedDirectory != currentDirectory)
 				{
 					cachedDirectory = currentDirectory;
 					cachedDirectories.clear();
-					cachedImages.clear();
+					cachedFiles.clear();
 					listingError.clear();
 
 					std::error_code iteratorError;
 					std::filesystem::directory_iterator iterator(currentDirectory, iteratorError);
 					const std::filesystem::directory_iterator end;
 					if (iteratorError)
-						listingError = "Could not enumerate texture picker directory: " + iteratorError.message();
+						listingError = "Could not enumerate asset picker directory: " + iteratorError.message();
 					while (!iteratorError && iterator != end)
 					{
 						std::error_code entryError;
 						if (iterator->is_directory(entryError))
 							cachedDirectories.push_back(iterator->path());
 						else if (!entryError && iterator->is_regular_file(entryError) && !entryError &&
-							IsSupportedTexture(iterator->path()))
-							cachedImages.push_back(iterator->path());
+							isSupported(iterator->path()))
+							cachedFiles.push_back(iterator->path());
 
 						if (entryError && listingError.empty())
-							listingError = "Could not inspect texture picker entry: " + entryError.message();
+							listingError = "Could not inspect asset picker entry: " + entryError.message();
 						iterator.increment(iteratorError);
 					}
 					if (iteratorError && listingError.empty())
-						listingError = "Could not enumerate texture picker directory: " + iteratorError.message();
+						listingError = "Could not enumerate asset picker directory: " + iteratorError.message();
 
 					const auto sortByName = [](const std::filesystem::path& left, const std::filesystem::path& right)
 					{
 						return left.filename().string() < right.filename().string();
 					};
 					std::sort(cachedDirectories.begin(), cachedDirectories.end(), sortByName);
-					std::sort(cachedImages.begin(), cachedImages.end(), sortByName);
+					std::sort(cachedFiles.begin(), cachedFiles.end(), sortByName);
 					cacheIsValid = true;
 					refreshRequested = false;
 					if (!listingError.empty())
@@ -438,38 +527,38 @@ namespace Editor
 				if (!listingError.empty())
 					ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", listingError.c_str());
 
-				std::filesystem::path nextDirectory;
-				std::filesystem::path selectedTexture;
-				ImGui::BeginChild("TexturePickerEntries", ImVec2(530.0f, 290.0f), true);
+				ImGui::BeginChild(entriesName, ImVec2(530.0f, 290.0f), true);
 				for (const auto& directory : cachedDirectories)
 				{
 					const std::string label = "[Folder] " + directory.filename().string();
 					if (ImGui::Selectable(label.c_str()))
 						nextDirectory = directory;
 				}
-				for (const auto& image : cachedImages)
+				for (const auto& file : cachedFiles)
 				{
-					if (ImGui::Selectable(image.filename().string().c_str()))
-						selectedTexture = image;
+					const std::string fileName = file.filename().string();
+					const std::filesystem::path relative = file.lexically_normal().lexically_relative(root.lexically_normal());
+					if (ImGui::Selectable(fileName.c_str(), relative.generic_string() == selectedPath))
+						selectedFile = file;
 				}
-				if (cachedDirectories.empty() && cachedImages.empty() && listingError.empty())
-					ImGui::TextDisabled("No image files in this directory");
+				if (cachedDirectories.empty() && cachedFiles.empty() && listingError.empty())
+					ImGui::TextDisabled("%s", emptyMessage);
 				ImGui::EndChild();
 
 				if (!nextDirectory.empty())
 					currentDirectory = nextDirectory;
-				if (!selectedTexture.empty())
-				{
-					const std::filesystem::path relative =
-						selectedTexture.lexically_normal().lexically_relative(root.lexically_normal());
-					std::string texturePath = IsWithinDirectory(root, selectedTexture)
-						? relative.generic_string()
-						: selectedTexture.lexically_normal().string();
-					sprite.SetTexturePath(texturePath);
-					ImGui::CloseCurrentPopup();
-				}
 			}
 
+			if (!selectedFile.empty())
+			{
+				const std::filesystem::path relative =
+					selectedFile.lexically_normal().lexically_relative(root.lexically_normal());
+				const std::string path = IsWithinDirectory(root, selectedFile)
+					? relative.generic_string()
+					: selectedFile.lexically_normal().string();
+				selectFile(path);
+				ImGui::CloseCurrentPopup();
+			}
 			if (ImGui::Button("Cancel"))
 				ImGui::CloseCurrentPopup();
 			ImGui::EndPopup();
