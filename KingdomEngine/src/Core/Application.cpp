@@ -247,6 +247,7 @@ namespace KE
 		auto previousFrameTime = std::chrono::steady_clock::now();
 		while (isRunning)
 		{
+			window.PollEvents();
 			const auto currentFrameTime = std::chrono::steady_clock::now();
 			const float deltaTime = std::min(
 				std::chrono::duration<float>(currentFrameTime - previousFrameTime).count(), 0.1f);

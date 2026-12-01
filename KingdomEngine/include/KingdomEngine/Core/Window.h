@@ -25,6 +25,7 @@ namespace KE
 
 		bool Create();
 		void Destroy();
+		void PollEvents();
 		void Update();
 		void SetTitle(const std::string& title);
 		void SetSize(int width, int height);
@@ -37,6 +38,7 @@ namespace KE
 	private:
 		SDL_Window* window;
 		std::vector<std::string> droppedFiles;
+		bool wasMinimized;
 
 	};
 }

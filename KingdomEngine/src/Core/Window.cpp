@@ -1,4 +1,5 @@
 #include "KingdomEngine/Core/Window.h"
+#include "KingdomEngine/Core/Input.h"
 #include "KingdomEngine/Core/Log.h"
 #include "KingdomEngine/Events/Event.h"
 #include "KingdomEngine/ImGui/ImGuiManager.h"
@@ -9,12 +10,14 @@ namespace KE
 {
 	Window::Window()
 		: window(nullptr)
+		, wasMinimized(false)
 	{
 
 	}
 
 	Window::Window(const std::string& title, int width, int height, bool maximized)
 		: window(nullptr)
+		, wasMinimized(false)
 	{
 		properties.title = title;
 		properties.width = width;
@@ -59,12 +62,17 @@ namespace KE
 		return true;
 	}
 
-	void Window::Update()
+	void Window::PollEvents()
 	{
-		const bool wasMinimized = (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0;
+		if (!window)
+			return;
+
+		wasMinimized = (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0;
+		Input::BeginFrame();
 		SDL_Event event;
 		while (SDL_PollEvent(&event))
 		{
+			Input::ProcessEvent(event);
 			if (ImGuiManager::Get().IsEnabled())
 				ImGui_ImplSDL2_ProcessEvent(&event);
 			if (event.type == SDL_DROPFILE && event.drop.file)
@@ -77,7 +85,12 @@ namespace KE
 			if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE && event.window.windowID == SDL_GetWindowID(window))
 				DISPATCH_EVENT(EventType::WindowClose);
 		}
+	}
 
+	void Window::Update()
+	{
+		if (!window)
+			return;
 		const bool isMinimized = (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0;
 		if (isMinimized != wasMinimized)
 		{

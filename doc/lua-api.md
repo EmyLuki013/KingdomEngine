@@ -35,6 +35,18 @@ Os métodos usam a sintaxe Lua com `:`; `self` é passado automaticamente como p
 
 As funções `set_*` não retornam valor. Os setters de posição, rotação e escala atualizam a cena para que o editor reconheça as alterações.
 
+## Input
+
+A tabela global `Input` permite consultar o teclado durante `on_update`. Os nomes de tecla seguem os nomes de scancode aceitos pelo SDL, como `"a"`, `"space"`, `"left"` e `"left shift"`.
+
+| Chamada | Resultado |
+| --- | --- |
+| `Input.key_down(key)` | `true` enquanto a tecla estiver mantida pressionada. |
+| `Input.key_pressed(key)` | `true` somente no frame em que a tecla for pressionada. |
+| `Input.key_released(key)` | `true` somente no frame em que a tecla for solta. |
+
+As consultas de pressed/released registram transições SDL; eventos de repetição do teclado não geram novos presses. Uma tecla desconhecida causa um erro Lua com o nome do argumento. Ao perder o foco da janela, o estado de teclas mantidas é limpo.
+
 ## Exemplo
 
 ```lua
@@ -44,7 +56,16 @@ end
 
 function on_update(self, dt)
     local x, y, z = self:get_position()
-    self:set_position(x + dt, y, z)
+    if Input.key_down("d") then
+        x = x + 5 * dt
+    end
+    if Input.key_down("a") then
+        x = x - 5 * dt
+    end
+    if Input.key_pressed("space") then
+        print("Pulo!")
+    end
+    self:set_position(x, y, z)
 end
 ```
 

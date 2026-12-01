@@ -1,6 +1,7 @@
 #include "KingdomEngine/Scene/ScriptComponent.h"
 
 #include "KingdomEngine/Core/Log.h"
+#include "KingdomEngine/Core/Input.h"
 #include "KingdomEngine/Scene/GameObject.h"
 #include "KingdomEngine/Scene/Scene.h"
 #include "KingdomEngine/Scene/Transform.h"
@@ -137,6 +138,50 @@ namespace KE
 			return 1;
 		}
 
+		bool QueryInputState(lua_State* state, bool (*query)(SDL_Scancode))
+		{
+			size_t keyNameLength = 0;
+			const char* keyName = luaL_checklstring(state, 1, &keyNameLength);
+			const SDL_Scancode scancode = Input::GetScancodeFromName(
+				std::string(keyName, keyNameLength));
+			if (scancode == SDL_SCANCODE_UNKNOWN)
+			{
+				luaL_argerror(state, 1, "unknown SDL scancode name");
+				return false;
+			}
+			return query(scancode);
+		}
+
+		int LuaKeyDown(lua_State* state)
+		{
+			lua_pushboolean(state, QueryInputState(state, Input::IsKeyDown));
+			return 1;
+		}
+
+		int LuaKeyPressed(lua_State* state)
+		{
+			lua_pushboolean(state, QueryInputState(state, Input::IsKeyPressed));
+			return 1;
+		}
+
+		int LuaKeyReleased(lua_State* state)
+		{
+			lua_pushboolean(state, QueryInputState(state, Input::IsKeyReleased));
+			return 1;
+		}
+
+		void RegisterInputApi(lua_State* state)
+		{
+			lua_newtable(state);
+			lua_pushcfunction(state, LuaKeyDown);
+			lua_setfield(state, -2, "key_down");
+			lua_pushcfunction(state, LuaKeyPressed);
+			lua_setfield(state, -2, "key_pressed");
+			lua_pushcfunction(state, LuaKeyReleased);
+			lua_setfield(state, -2, "key_released");
+			lua_setglobal(state, "Input");
+		}
+
 		void RegisterGameObjectApi(lua_State* state)
 		{
 			if (luaL_newmetatable(state, GameObjectMetatable))
@@ -228,6 +273,7 @@ namespace KE
 
 		luaL_openlibs(state);
 		RegisterGameObjectApi(state);
+		RegisterInputApi(state);
 
 		std::filesystem::path resolvedPath(scriptPath);
 		if (resolvedPath.is_relative())

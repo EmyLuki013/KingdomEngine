@@ -68,6 +68,7 @@ No editor, selecione **AudioStream** pelo menu **Add Component** e escolha o arq
 - `SetScriptPath(path)` define o arquivo; caminhos relativos usam o asset root da cena.
 - No primeiro update habilitado, o componente carrega o arquivo e chama `on_start(self)`, se definida.
 - A cada update seguinte, chama `on_update(self, dt)`, se definida.
+- Em `on_update`, a tabela global `Input` oferece `key_down`, `key_pressed` e `key_released` para consultar o teclado.
 - As funções de callback são opcionais. Um erro de carregamento ou callback é enviado ao log e interrompe a execução daquele componente.
 
 As funções acessíveis ao script e os detalhes do argumento `self` estão em [Lua API](./lua-api.md).
