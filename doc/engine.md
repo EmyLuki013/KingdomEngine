@@ -43,7 +43,9 @@ No editor, a cena aberta para edição não é atualizada como jogo. Ao iniciar 
 
 `SceneManager` mantém uma cena ativa. Cada `Scene` contém objetos raiz; cada `GameObject` pode conter filhos, e sua hierarquia é atualizada/renderizada recursivamente. Objetos recebem IDs únicos dentro da cena e têm um componente `Transform` obrigatório.
 
-As cenas são armazenadas como JSON versionado com extensão `.scene`. O formato atual é versão 3 e o carregador também aceita versões 1 e 2. Componentes e propriedades suportados estão listados em [Componentes](./components.md).
+Entre objetos irmãos, a ordem numérica menor é desenhada por último e aparece por cima. No painel Objects, arraste um objeto para antes/depois de outro irmão; também é possível definir a posição numérica em **Render Order**, no painel Properties. A reordenação não altera o parent do objeto.
+
+As cenas são armazenadas como JSON versionado com extensão `.scene`. O formato atual é versão 8 e o carregador também aceita versões anteriores de 1 a 7. Componentes e propriedades suportados estão listados em [Componentes](./components.md).
 
 O asset root da cena é usado para resolver caminhos relativos de texturas e scripts. O editor configura esse caminho ao abrir ou executar uma cena de projeto.
 
@@ -53,7 +55,7 @@ O asset root da cena é usado para resolver caminhos relativos de texturas e scr
 
 Dear ImGui é integrado pelo `ImGuiManager`. O editor registra suas janelas e menus com os respectivos managers, que cuidam do ciclo de renderização e do dockspace.
 
-No Viewport, a barra de ferramentas oferece seleção, mover, rotacionar e escalar, também acessíveis por `Q`, `W`, `E` e `R`. Com um objeto selecionado, arraste as alças do gizmo para editar o Transform: mover usa os eixos globais X/Y ou o centro para mover livremente; rotação altera o eixo Z; escala usa os eixos locais X/Y. A roda do mouse controla o zoom e `Ctrl` + botão direito move a câmera. O gizmo e os ícones são desenhados pelo ImGui, sem texturas ou bibliotecas adicionais.
+No Viewport, a barra de ferramentas oferece seleção, mover, rotacionar e escalar, também acessíveis por `Q`, `W`, `E` e `R`. Com um objeto selecionado, arraste as alças do gizmo para editar o Transform: mover usa os eixos globais X/Y ou o centro para mover livremente; rotação altera o eixo Z; escala usa os eixos locais X/Y, e a alça central altera ambos ao mesmo tempo. A roda do mouse controla o zoom e `Ctrl` + botão direito move a câmera. O gizmo e os ícones são desenhados pelo ImGui, sem texturas ou bibliotecas adicionais.
 
 ## Scripts
 

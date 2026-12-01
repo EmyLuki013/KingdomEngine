@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <unordered_set>
 
@@ -21,13 +22,15 @@ namespace KE
 	namespace
 	{
 		constexpr const char* SceneFormat = "KingdomEngineScene";
-		constexpr unsigned SceneFormatVersion = 6;
+		constexpr unsigned SceneFormatVersion = 8;
 		constexpr unsigned ComponentSceneFormatVersion = 2;
 		constexpr unsigned ScriptSceneFormatVersion = 3;
 		constexpr unsigned LabelSceneFormatVersion = 4;
 		constexpr unsigned AudioStreamSceneFormatVersion = 5;
 		constexpr unsigned AudioStreamPercentageVolumeSceneFormatVersion = 6;
 		constexpr unsigned AudioStreamAutoPlaySceneFormatVersion = 6;
+		constexpr unsigned SpritePixelsPerUnitSceneFormatVersion = 7;
+		constexpr unsigned SpriteSheetSceneFormatVersion = 8;
 		constexpr unsigned LegacySceneFormatVersion = 1;
 		constexpr unsigned MaxHierarchyDepth = 256;
 
@@ -91,6 +94,18 @@ namespace KE
 					writer.Key("texturePath");
 					writer.String(sprite->GetTexturePath().c_str(),
 						static_cast<rapidjson::SizeType>(sprite->GetTexturePath().size()));
+					writer.Key("pixelsPerUnit");
+					writer.Double(sprite->GetPixelsPerUnit());
+					writer.Key("spriteSheetEnabled");
+					writer.Bool(sprite->IsSpriteSheetEnabled());
+					writer.Key("spriteSheetFrameCount");
+					writer.Int(sprite->GetSpriteSheetFrameCount());
+					writer.Key("spriteSheetFrameWidth");
+					writer.Int(sprite->GetSpriteSheetFrameWidth());
+					writer.Key("spriteSheetFrameHeight");
+					writer.Int(sprite->GetSpriteSheetFrameHeight());
+					writer.Key("spriteSheetFramesPerSecond");
+					writer.Double(sprite->GetSpriteSheetFramesPerSecond());
 					writer.EndObject();
 				}
 				else if (const ScriptComponent* script = dynamic_cast<const ScriptComponent*>(component.get()))
@@ -272,6 +287,20 @@ namespace KE
 		return FindInTree(roots, objectId);
 	}
 
+	bool Scene::GetSiblingIndex(ObjectId objectId, std::size_t& index) const
+	{
+		return FindSiblingIndex(roots, objectId, index);
+	}
+
+	bool Scene::SetSiblingIndex(ObjectId objectId, std::size_t index)
+	{
+		if (!MoveToSiblingIndex(roots, objectId, index))
+			return false;
+
+		MarkDirty();
+		return true;
+	}
+
 	GameObject* Scene::FindObjectByName(const std::string& objectName)
 	{
 		auto findByName = [&](auto&& self, std::vector<std::unique_ptr<GameObject>>& objects) -> GameObject*
@@ -304,8 +333,8 @@ namespace KE
 	{
 		const GLboolean depthTestEnabled = glIsEnabled(GL_DEPTH_TEST);
 		glDisable(GL_DEPTH_TEST);
-		for (const auto& object : roots)
-			object->Render(viewProjection, glm::mat4(1.0f));
+		for (auto it = roots.rbegin(); it != roots.rend(); ++it)
+			(*it)->Render(viewProjection, glm::mat4(1.0f));
 		if (depthTestEnabled)
 			glEnable(GL_DEPTH_TEST);
 	}
@@ -485,10 +514,67 @@ namespace KE
 					}
 					else if (type == "Sprite")
 					{
+						const bool hasSpriteSheetFields =
+							component.HasMember("spriteSheetEnabled") &&
+							component["spriteSheetEnabled"].IsBool() &&
+							component.HasMember("spriteSheetFrameCount") &&
+							component["spriteSheetFrameCount"].IsInt() &&
+							component.HasMember("spriteSheetFrameWidth") &&
+							component["spriteSheetFrameWidth"].IsInt() &&
+							component.HasMember("spriteSheetFrameHeight") &&
+							component["spriteSheetFrameHeight"].IsInt() &&
+							component.HasMember("spriteSheetFramesPerSecond") &&
+							component["spriteSheetFramesPerSecond"].IsNumber();
 						if (hasSprite || !component.HasMember("texturePath") ||
-							!component["texturePath"].IsString())
+							!component["texturePath"].IsString() ||
+							(component.HasMember("pixelsPerUnit") &&
+								!component["pixelsPerUnit"].IsNumber()) ||
+							(formatVersion >= SpritePixelsPerUnitSceneFormatVersion &&
+								(!component.HasMember("pixelsPerUnit") ||
+									!component["pixelsPerUnit"].IsNumber())) ||
+							(formatVersion >= SpriteSheetSceneFormatVersion &&
+								!hasSpriteSheetFields))
 						{
 							error = "Scene Sprite component has missing or invalid fields";
+							return false;
+						}
+						double pixelsPerUnitValue = component.HasMember("pixelsPerUnit")
+							? component["pixelsPerUnit"].GetDouble()
+							: 100.0;
+						if (!std::isfinite(pixelsPerUnitValue) || pixelsPerUnitValue <= 0.0 ||
+							pixelsPerUnitValue > 100000.0)
+						{
+							error = "Scene Sprite pixels per unit must be greater than zero and at most 100000";
+							return false;
+						}
+						const bool spriteSheetEnabled =
+							formatVersion >= SpriteSheetSceneFormatVersion &&
+							component["spriteSheetEnabled"].GetBool();
+						const int spriteSheetFrameCount =
+							formatVersion >= SpriteSheetSceneFormatVersion
+								? component["spriteSheetFrameCount"].GetInt() : 1;
+						const int spriteSheetFrameWidth =
+							formatVersion >= SpriteSheetSceneFormatVersion
+								? component["spriteSheetFrameWidth"].GetInt() : 0;
+						const int spriteSheetFrameHeight =
+							formatVersion >= SpriteSheetSceneFormatVersion
+								? component["spriteSheetFrameHeight"].GetInt() : 0;
+						const double spriteSheetFramesPerSecond =
+							formatVersion >= SpriteSheetSceneFormatVersion
+								? component["spriteSheetFramesPerSecond"].GetDouble() : 12.0;
+						const float spriteSheetFramesPerSecondFloat =
+							static_cast<float>(spriteSheetFramesPerSecond);
+						if (spriteSheetFrameCount < 1 || spriteSheetFrameCount > 100000 ||
+							spriteSheetFrameWidth < 0 || spriteSheetFrameWidth > 100000 ||
+							spriteSheetFrameHeight < 0 || spriteSheetFrameHeight > 100000 ||
+							(spriteSheetEnabled &&
+								(spriteSheetFrameWidth == 0 || spriteSheetFrameHeight == 0)) ||
+							!std::isfinite(spriteSheetFramesPerSecond) ||
+							!std::isfinite(spriteSheetFramesPerSecondFloat) ||
+							spriteSheetFramesPerSecondFloat <= 0.0f ||
+							spriteSheetFramesPerSecondFloat > 240.0f)
+						{
+							error = "Scene Sprite Sheet settings are outside the supported range";
 							return false;
 						}
 						hasSprite = true;
@@ -497,6 +583,14 @@ namespace KE
 						sprite->SetTexturePath(std::string(
 							component["texturePath"].GetString(),
 							component["texturePath"].GetStringLength()));
+						sprite->SetPixelsPerUnit(static_cast<float>(pixelsPerUnitValue));
+						sprite->SetSpriteSheetFrameCount(spriteSheetFrameCount);
+						if (spriteSheetFrameWidth > 0)
+							sprite->SetSpriteSheetFrameWidth(spriteSheetFrameWidth);
+						if (spriteSheetFrameHeight > 0)
+							sprite->SetSpriteSheetFrameHeight(spriteSheetFrameHeight);
+						sprite->SetSpriteSheetFramesPerSecond(spriteSheetFramesPerSecondFloat);
+						sprite->SetSpriteSheetEnabled(spriteSheetEnabled);
 						sprite->SetEnabled(component["enabled"].GetBool());
 					}
 					else if (type == "Script" && formatVersion >= ScriptSceneFormatVersion)
@@ -642,6 +736,49 @@ namespace KE
 				return child;
 		}
 		return nullptr;
+	}
+
+	bool Scene::FindSiblingIndex(
+		const std::vector<std::unique_ptr<GameObject>>& objects,
+		ObjectId objectId, std::size_t& index)
+	{
+		for (std::size_t currentIndex = 0; currentIndex < objects.size(); ++currentIndex)
+		{
+			const GameObject& object = *objects[currentIndex];
+			if (object.id == objectId)
+			{
+				index = currentIndex;
+				return true;
+			}
+			if (FindSiblingIndex(object.children, objectId, index))
+				return true;
+		}
+		return false;
+	}
+
+	bool Scene::MoveToSiblingIndex(
+		std::vector<std::unique_ptr<GameObject>>& objects,
+		ObjectId objectId, std::size_t index)
+	{
+		for (auto it = objects.begin(); it != objects.end(); ++it)
+		{
+			if ((*it)->id == objectId)
+			{
+				const std::size_t currentIndex = static_cast<std::size_t>(
+					std::distance(objects.begin(), it));
+				const std::size_t targetIndex = std::min(index, objects.size() - 1);
+				if (currentIndex == targetIndex)
+					return false;
+
+				std::unique_ptr<GameObject> moving = std::move(*it);
+				objects.erase(it);
+				objects.insert(objects.begin() + targetIndex, std::move(moving));
+				return true;
+			}
+			if (MoveToSiblingIndex((*it)->children, objectId, index))
+				return true;
+		}
+		return false;
 	}
 
 	bool Scene::DestroyInTree(std::vector<std::unique_ptr<GameObject>>& objects, ObjectId objectId)

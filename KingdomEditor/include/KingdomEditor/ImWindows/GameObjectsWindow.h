@@ -10,6 +10,7 @@
 #include "KingdomEditor/Utils/SceneFileUtils.h"
 
 #include <algorithm>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -92,18 +93,58 @@ namespace Editor
 				ImGui::TextDisabled("Scene is empty");
 			else
 			{
+				PendingReorder pendingReorder;
 				for (const auto& object : scene->GetRootObjects())
-					RenderObject(*object);
+					RenderObject(*object, pendingReorder);
+				if (pendingReorder.sourceId != 0)
+					ApplyPendingReorder(*scene, pendingReorder);
 			}
 			DeselectOnBackgroundClick();
 		}
 
 	private:
+		struct PendingReorder
+		{
+			KE::ObjectId sourceId = 0;
+			KE::ObjectId targetId = 0;
+			bool placeAfter = false;
+		};
+
 		static void DeselectOnBackgroundClick()
 		{
 			if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
 				!ImGui::IsAnyItemHovered())
 				selectedSceneObjectId = 0;
+		}
+
+		static void ApplyPendingReorder(KE::Scene& scene, const PendingReorder& pending)
+		{
+			KE::GameObject* source = scene.FindObject(pending.sourceId);
+			KE::GameObject* target = scene.FindObject(pending.targetId);
+			if (!source || !target)
+			{
+				LOG_WARN("Could not reorder objects: source or target no longer exists");
+				return;
+			}
+			if (source->GetParent() != target->GetParent())
+			{
+				LOG_WARN("Objects can only be reordered among siblings");
+				return;
+			}
+
+			std::size_t sourceIndex = 0;
+			std::size_t targetIndex = 0;
+			if (!scene.GetSiblingIndex(source->GetId(), sourceIndex) ||
+				!scene.GetSiblingIndex(target->GetId(), targetIndex))
+			{
+				LOG_ERROR("Could not determine object sibling order");
+				return;
+			}
+
+			if (sourceIndex < targetIndex)
+				--targetIndex;
+			scene.SetSiblingIndex(source->GetId(),
+				targetIndex + (pending.placeAfter ? 1 : 0));
 		}
 
 		static void RenderSceneSelector(KE::SceneManager& sceneManager, KE::Scene& scene)
@@ -235,7 +276,7 @@ namespace Editor
 			}
 		}
 
-		static void RenderObject(KE::GameObject& object)
+		static void RenderObject(KE::GameObject& object, PendingReorder& pendingReorder)
 		{
 			ImGui::PushID(std::to_string(object.GetId()).c_str());
 			ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow |
@@ -248,12 +289,42 @@ namespace Editor
 				flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
 
 			const bool open = ImGui::TreeNodeEx(object.GetName().c_str(), flags);
+			const ImVec2 rowMin = ImGui::GetItemRectMin();
+			const ImVec2 rowMax = ImGui::GetItemRectMax();
 			if (ImGui::IsItemClicked())
 				selectedSceneObjectId = object.GetId();
+			if (ImGui::BeginDragDropSource())
+			{
+				const KE::ObjectId draggedId = object.GetId();
+				ImGui::SetDragDropPayload("KINGDOM_ENGINE_OBJECT", &draggedId,
+					sizeof(draggedId));
+				ImGui::TextUnformatted(object.GetName().c_str());
+				ImGui::EndDragDropSource();
+			}
+			if (ImGui::BeginDragDropTarget())
+			{
+				if (const ImGuiPayload* payload =
+					ImGui::AcceptDragDropPayload("KINGDOM_ENGINE_OBJECT"))
+				{
+					if (payload->IsDelivery() && payload->DataSize == sizeof(KE::ObjectId))
+					{
+						std::memcpy(&pendingReorder.sourceId, payload->Data,
+							sizeof(pendingReorder.sourceId));
+						pendingReorder.targetId = object.GetId();
+						pendingReorder.placeAfter = ImGui::GetMousePos().y >
+							(rowMin.y + rowMax.y) * 0.5f;
+					}
+					else if (payload->IsDelivery())
+						LOG_WARN("Ignoring invalid object drag-and-drop payload");
+				}
+				ImGui::EndDragDropTarget();
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Drag among siblings to change render order");
 			if (hasChildren && open)
 			{
 				for (const auto& child : object.GetChildren())
-					RenderObject(*child);
+					RenderObject(*child, pendingReorder);
 				ImGui::TreePop();
 			}
 			ImGui::PopID();

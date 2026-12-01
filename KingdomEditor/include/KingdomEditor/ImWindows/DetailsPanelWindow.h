@@ -89,6 +89,27 @@ namespace Editor
 			if (ImGui::Checkbox("Active", &active))
 				object->SetActive(active);
 
+			std::size_t siblingIndex = 0;
+			if (scene->GetSiblingIndex(object->GetId(), siblingIndex))
+			{
+				const std::size_t siblingCount = object->GetParent()
+					? object->GetParent()->GetChildren().size()
+					: scene->GetRootObjects().size();
+				int renderOrder = static_cast<int>(siblingIndex + 1);
+				ImGui::BeginDisabled(siblingCount <= 1);
+				ImGui::SetNextItemWidth(-FLT_MIN);
+				if (ImGui::InputInt("Render Order", &renderOrder))
+				{
+					renderOrder = std::clamp(renderOrder, 1,
+						static_cast<int>(siblingCount));
+					scene->SetSiblingIndex(object->GetId(),
+						static_cast<std::size_t>(renderOrder - 1));
+				}
+				ImGui::EndDisabled();
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Lower sibling order is rendered on top");
+			}
+
 			ImGui::Separator();
 			ImGui::TextUnformatted("Transform Component");
 			KE::Transform& transform = object->GetTransform();
@@ -135,6 +156,43 @@ namespace Editor
 				bool spriteEnabled = sprite->IsEnabled();
 				if (ImGui::Checkbox("Enabled##Sprite", &spriteEnabled))
 					sprite->SetEnabled(spriteEnabled);
+				float pixelsPerUnit = sprite->GetPixelsPerUnit();
+				if (ImGui::DragFloat("Pixels Per Unit", &pixelsPerUnit, 1.0f,
+					1.0f, 10000.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp))
+					sprite->SetPixelsPerUnit(pixelsPerUnit);
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Sprite size uses the texture resolution, or frame dimensions when Sprite Sheet is enabled");
+				bool spriteSheetEnabled = sprite->IsSpriteSheetEnabled();
+				if (ImGui::Checkbox("Sprite Sheet##Sprite", &spriteSheetEnabled))
+					sprite->SetSpriteSheetEnabled(spriteSheetEnabled);
+				if (spriteSheetEnabled)
+				{
+					int frameCount = sprite->GetSpriteSheetFrameCount();
+					if (ImGui::DragInt("Frame Count##Sprite", &frameCount, 1.0f,
+						1, 100000, "%d", ImGuiSliderFlags_AlwaysClamp))
+						sprite->SetSpriteSheetFrameCount(frameCount);
+					int frameWidth = sprite->GetSpriteSheetFrameWidth();
+					if (ImGui::DragInt("Frame Width (px)##Sprite", &frameWidth, 1.0f,
+						1, 100000, "%d", ImGuiSliderFlags_AlwaysClamp))
+						sprite->SetSpriteSheetFrameWidth(frameWidth);
+					int frameHeight = sprite->GetSpriteSheetFrameHeight();
+					if (ImGui::DragInt("Frame Height (px)##Sprite", &frameHeight, 1.0f,
+						1, 100000, "%d", ImGuiSliderFlags_AlwaysClamp))
+						sprite->SetSpriteSheetFrameHeight(frameHeight);
+					float framesPerSecond = sprite->GetSpriteSheetFramesPerSecond();
+					if (ImGui::DragFloat("Frames Per Second##Sprite", &framesPerSecond,
+						0.1f, 0.1f, 240.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp))
+						sprite->SetSpriteSheetFramesPerSecond(framesPerSecond);
+					if (sprite->GetTextureWidth() > 0 && sprite->GetTextureHeight() > 0)
+					{
+						ImGui::TextDisabled("Texture: %d x %d px; available frames: %d",
+							sprite->GetTextureWidth(), sprite->GetTextureHeight(),
+							sprite->GetSpriteSheetFrameCapacity());
+						if (!sprite->IsSpriteSheetConfigurationValid())
+							ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.30f, 1.0f),
+								"Frame settings exceed the texture dimensions");
+					}
+				}
 				ImGui::TextWrapped("Texture: %s",
 					sprite->GetTexturePath().empty() ? "(none)" : sprite->GetTexturePath().c_str());
 				if (ImGui::Button("Select Texture"))

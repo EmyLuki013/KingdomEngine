@@ -29,6 +29,8 @@ namespace KE
 		GameObject* FindObject(ObjectId objectId);
 		const GameObject* FindObject(ObjectId objectId) const;
 		GameObject* FindObjectByName(const std::string& objectName);
+		bool GetSiblingIndex(ObjectId objectId, std::size_t& index) const;
+		bool SetSiblingIndex(ObjectId objectId, std::size_t index);
 		const std::vector<std::unique_ptr<GameObject>>& GetRootObjects() const { return roots; }
 		void Update(float deltaTime);
 		void PrepareRenderResources();
@@ -40,6 +42,10 @@ namespace KE
 	private:
 		GameObject* FindInTree(const std::vector<std::unique_ptr<GameObject>>& objects, ObjectId objectId);
 		const GameObject* FindInTree(const std::vector<std::unique_ptr<GameObject>>& objects, ObjectId objectId) const;
+		static bool FindSiblingIndex(const std::vector<std::unique_ptr<GameObject>>& objects,
+			ObjectId objectId, std::size_t& index);
+		static bool MoveToSiblingIndex(std::vector<std::unique_ptr<GameObject>>& objects,
+			ObjectId objectId, std::size_t index);
 		static bool DestroyInTree(std::vector<std::unique_ptr<GameObject>>& objects, ObjectId objectId);
 
 		std::string name;

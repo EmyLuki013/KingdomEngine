@@ -55,6 +55,11 @@ namespace KE
 
 	void Sprite::Draw(const glm::mat4& modelTransform)
 	{
+		Draw(modelTransform, glm::vec4(0.0f, 0.0f, 1.0f, 1.0f));
+	}
+
+	void Sprite::Draw(const glm::mat4& modelTransform, const glm::vec4& textureRect)
+	{
 		if (!texture)
 			return;
 		if (contextGeneration != Renderer::GetContextGeneration())
@@ -74,6 +79,8 @@ namespace KE
 
 		GLuint transformLoc = glGetUniformLocation(shader.GetID(), "transform");
 		glUniformMatrix4fv(transformLoc, 1, GL_FALSE, glm::value_ptr(modelTransform));
+		GLuint textureRectLoc = glGetUniformLocation(shader.GetID(), "textureRect");
+		glUniform4fv(textureRectLoc, 1, glm::value_ptr(textureRect));
 
 		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
 

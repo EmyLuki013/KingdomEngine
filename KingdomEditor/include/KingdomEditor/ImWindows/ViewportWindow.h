@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/matrix_inverse.hpp>
 #include <string>
 #include <vector>
@@ -37,7 +38,8 @@ namespace Editor
 			TranslateXY,
 			Rotate,
 			ScaleX,
-			ScaleY
+			ScaleY,
+			ScaleXY
 		};
 
 	public:
@@ -387,6 +389,14 @@ namespace Editor
 					((mouse.x - dragStartMouse.x) * dragScaleAxis.x +
 						(mouse.y - dragStartMouse.y) * dragScaleAxis.y) / 50.0f;
 				break;
+			case DragHandle::ScaleXY:
+			{
+				const float scaleDelta = ((mouse.x - dragStartMouse.x) -
+					(mouse.y - dragStartMouse.y)) / 100.0f;
+				transform.scale.x = dragStartScale.x + scaleDelta;
+				transform.scale.y = dragStartScale.y + scaleDelta;
+				break;
+			}
 			case DragHandle::None:
 				return;
 			}
@@ -466,9 +476,9 @@ namespace Editor
 			float centerX, float centerY, float currentZoom)
 		{
 			const KE::SpriteComponent* sprite = object.GetComponent<KE::SpriteComponent>();
-			const glm::mat4 worldTransform = GetWorldTransform(object);
 			if (sprite && sprite->IsEnabled() && !sprite->GetTexturePath().empty())
 			{
+				const glm::mat4 worldTransform = GetSpriteWorldTransform(object, *sprite);
 				const ImVec2 corners[] =
 				{
 					WorldToScreen(worldTransform * glm::vec4(-0.5f, -0.5f, 0.0f, 1.0f),
@@ -494,7 +504,13 @@ namespace Editor
 			const KE::GameObject& object) const
 		{
 			if (Distance(mouse, center) <= 8.0f)
-				return activeTool == GizmoMode::Translate ? DragHandle::TranslateXY : DragHandle::None;
+			{
+				if (activeTool == GizmoMode::Translate)
+					return DragHandle::TranslateXY;
+				if (activeTool == GizmoMode::Scale)
+					return DragHandle::ScaleXY;
+				return DragHandle::None;
+			}
 
 			if (activeTool == GizmoMode::Translate)
 			{
@@ -596,6 +612,14 @@ namespace Editor
 				: glm::mat4(1.0f));
 		}
 
+		static glm::mat4 GetSpriteWorldTransform(const KE::GameObject& object,
+			const KE::SpriteComponent& sprite)
+		{
+			const glm::vec2 size = sprite.GetSpriteSize();
+			return GetWorldTransform(object) *
+				glm::scale(glm::mat4(1.0f), glm::vec3(size.x, size.y, 1.0f));
+		}
+
 		static ImVec2 GetScreenAxis(const KE::GameObject& object, bool xAxis)
 		{
 			const glm::vec4 localAxis = xAxis
@@ -673,11 +697,12 @@ namespace Editor
 				bool hit = false;
 				if (sprite && sprite->IsEnabled() && !sprite->GetTexturePath().empty())
 				{
-					const float determinant = glm::determinant(worldTransform);
+					const glm::mat4 spriteTransform = GetSpriteWorldTransform(*object, *sprite);
+					const float determinant = glm::determinant(spriteTransform);
 					if (std::isfinite(determinant) && std::abs(determinant) > 0.000001f)
 					{
 						const glm::vec4 origin = worldTransform * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-						const glm::vec4 localPoint = glm::inverse(worldTransform) *
+						const glm::vec4 localPoint = glm::inverse(spriteTransform) *
 							glm::vec4(worldPoint.x, worldPoint.y, origin.z, 1.0f);
 						if (std::abs(localPoint.w) > 0.000001f)
 						{

@@ -84,7 +84,7 @@ namespace KE
 				component->Render(viewProjection, worldTransform);
 		}
 
-		for (const auto& child : children)
-			child->Render(viewProjection, worldTransform);
+		for (auto it = children.rbegin(); it != children.rend(); ++it)
+			(*it)->Render(viewProjection, worldTransform);
 	}
 }

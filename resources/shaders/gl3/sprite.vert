@@ -6,9 +6,10 @@ layout (location = 1) in vec2 aTexCoord;
 out vec2 TexCoord;
 
 uniform mat4 transform;
+uniform vec4 textureRect;
 
 void main()
 {
     gl_Position = transform * vec4(aPos, 1.0);
-    TexCoord = aTexCoord;
+    TexCoord = textureRect.xy + aTexCoord * textureRect.zw;
 }

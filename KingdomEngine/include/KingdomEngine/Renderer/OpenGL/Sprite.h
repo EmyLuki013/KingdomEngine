@@ -27,6 +27,7 @@ namespace KE
         void SetTexture(const std::shared_ptr<Texture>& sharedTexture);
 		void Draw();
 		void Draw(const glm::mat4& modelTransform);
+		void Draw(const glm::mat4& modelTransform, const glm::vec4& textureRect);
 		void Delete();
 		void SetPosition(float x, float y);
 		void SetScale(float scaleX, float scaleY);

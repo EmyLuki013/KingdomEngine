@@ -29,11 +29,13 @@ No editor, os valores são alterados no painel Properties. Em C++, as propriedad
 [`SpriteComponent`](../KingdomEngine/include/KingdomEngine/Scene/SpriteComponent.h) desenha uma textura no objeto usando a transformação da hierarquia.
 
 - `SetTexturePath(path)` escolhe a imagem; o caminho é serializado junto com o componente.
+- `SetPixelsPerUnit(value)` define quantos pixels da imagem correspondem a uma unidade do mundo; o padrão é `100`. Por exemplo, uma textura de 200 × 100 pixels ocupa 2 × 1 unidades antes da escala do Transform.
+- **Sprite Sheet** habilita a animação automática em loop. Configure a quantidade de quadros, a largura e altura de cada quadro em pixels e a taxa em quadros por segundo (padrão: `12`). Os quadros são lidos da esquerda para a direita e de cima para baixo; a quantidade deve caber na textura. O tamanho do Sprite passa a usar as dimensões de um quadro.
 - Caminhos relativos são resolvidos em relação ao asset root da cena. Se não houver asset root, são resolvidos pelo diretório de trabalho.
 - O editor oferece um seletor de texturas para arquivos PNG, JPG/JPEG, BMP e TGA.
 - Uma imagem vazia ou que ainda não pode ser carregada não produz desenho.
 
-No editor, adicione o componente pelo menu **Add Component** e escolha a textura em **Select Texture**.
+No editor, adicione o componente pelo menu **Add Component**, escolha a textura em **Select Texture** e ajuste **Pixels Per Unit** se necessário. Ative **Sprite Sheet** para configurar e visualizar o recorte; a animação avança durante a execução do jogo. O tamanho em unidades do mundo preserva a proporção da imagem ou do quadro e ainda é multiplicado pela escala do Transform.
 
 ## Label
 
