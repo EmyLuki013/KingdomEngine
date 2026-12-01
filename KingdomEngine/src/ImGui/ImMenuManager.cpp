@@ -21,7 +21,9 @@ namespace KE
 				return 1;
 			if (menu->properties.label == "Window")
 				return 2;
-			return 3;
+			if (menu->properties.label == "Help")
+				return 3;
+			return 4;
 		};
 		std::stable_sort(menus.begin(), menus.end(), [&order](const ImMenu* left, const ImMenu* right)
 		{

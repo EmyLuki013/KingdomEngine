@@ -49,3 +49,10 @@ function on_update(self, dt)
     self:set_position(x + dt, y, z)
 end
 ```
+
+## Documentation
+
+- [Engine overview](doc/engine.md)
+- [Components](doc/components.md)
+- [C++ classes](doc/classes.md)
+- [Lua API](doc/lua-api.md)

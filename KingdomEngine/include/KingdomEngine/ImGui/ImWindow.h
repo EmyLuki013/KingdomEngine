@@ -14,6 +14,7 @@ namespace KE
 	{
 		NONE,
 		MAIN,
+		MAIN_RIGHT,
 		LEFT,
 		RIGHT,
 		DOWN,
@@ -27,6 +28,7 @@ namespace KE
 		ImVec2 size;
 		ImGuiWindowFlags flags;
 		DockSide dockSide;
+		ImGuiID dockID;
 		bool isInitialized;
 		bool isVisible;
 		bool isFocus;

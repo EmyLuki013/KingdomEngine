@@ -17,6 +17,8 @@ namespace KE
       dockspaceID(0),
       dockSides{},
       loadedFont(nullptr),
+      boldFont(nullptr),
+      loadedBoldFont(nullptr),
       theme(Theme::DEFAULT)
 	{}
 
@@ -78,11 +80,24 @@ namespace KE
                 break;
             }
 
-			//LOAD FONT IF ANY LOADED
+			//LOAD FONTS IF ANY ARE CONFIGURED
 			if (loadedFont != nullptr)
 			{
-				io.Fonts->AddFontFromFileTTF(loadedFont->properties.filePath.c_str(), loadedFont->properties.size);
-				io.Fonts->Build();
+				if (!io.Fonts->AddFontFromFileTTF(
+					loadedFont->properties.filePath.c_str(), loadedFont->properties.size))
+					LOG_ERROR("Could not load ImGui font: " + loadedFont->properties.filePath);
+			}
+			if (boldFont != nullptr)
+			{
+				loadedBoldFont = io.Fonts->AddFontFromFileTTF(
+					boldFont->properties.filePath.c_str(), boldFont->properties.size);
+				if (!loadedBoldFont)
+					LOG_ERROR("Could not load bold ImGui font: " + boldFont->properties.filePath);
+			}
+			if (loadedFont != nullptr || boldFont != nullptr)
+			{
+				if (!io.Fonts->Build())
+					LOG_ERROR("Could not build the ImGui font atlas");
 			}
 
 			ImGui_ImplSDL2_InitForOpenGL(window, Renderer::GetContext());
@@ -121,6 +136,7 @@ namespace KE
 
 			ImGui_ImplSDL2_Shutdown();
 			ImGui::DestroyContext();
+			loadedBoldFont = nullptr;
 
 			isEnabled = false;
 			dockspaceInitialized = false;
@@ -178,6 +194,16 @@ namespace KE
 		}
 	}
 
+	void ImGuiManager::LoadBoldFont(Font* font)
+	{
+		if (boldFont == font)
+			return;
+
+		boldFont = font;
+		if (isEnabled)
+			DISPATCH_EVENT(EventType::RestartImGui);
+	}
+
 	void ImGuiManager::LoadTheme(Theme theme)
 	{
 		if (isEnabled)
@@ -219,6 +245,7 @@ namespace KE
 					dockSides.dock_left = ImGui::DockBuilderSplitNode(dockSides.dock_main, ImGuiDir_Left, 0.2f, nullptr, &dockSides.dock_main);
 					dockSides.dock_right = ImGui::DockBuilderSplitNode(dockSides.dock_main, ImGuiDir_Right, 0.15f, nullptr, &dockSides.dock_main);
 					dockSides.dock_down = ImGui::DockBuilderSplitNode(dockSides.dock_main, ImGuiDir_Down, 0.15f, nullptr, &dockSides.dock_main);
+					dockSides.dock_main_right = ImGui::DockBuilderSplitNode(dockSides.dock_main, ImGuiDir_Right, 0.35f, nullptr, &dockSides.dock_main);
 					dockSides.dock_left_top = ImGui::DockBuilderSplitNode(dockSides.dock_left, ImGuiDir_Up, 0.5f, nullptr, &dockSides.dock_left);
 					dockSides.dock_left_bottom = dockSides.dock_left;
 

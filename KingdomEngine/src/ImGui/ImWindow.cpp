@@ -11,6 +11,7 @@ namespace KE
 		properties.size = ImVec2(xSize, ySize);
 		properties.name = name;
 		properties.dockSide = dockSide;
+		properties.dockID = 0;
 		properties.isVisible = visible;
 		properties.isFocus = isFocus;
 		properties.flags = 0;
@@ -48,6 +49,7 @@ namespace KE
 			}
 
             ImGui::Begin(properties.name.c_str(), &properties.isVisible, properties.flags);
+			properties.dockID = ImGui::GetWindowDockID();
 			focusRequested = false;
             OnRender();
             ImGui::End();

@@ -20,6 +20,7 @@ namespace KE
 	struct DockSides
 	{
 		ImGuiID dock_main;
+		ImGuiID dock_main_right;
 		ImGuiID dock_left;
 		ImGuiID dock_right;
 		ImGuiID dock_down;
@@ -39,6 +40,7 @@ namespace KE
 		void CreateNewFrame();
 		void Render();
 		void LoadFont(Font* font);
+		void LoadBoldFont(Font* font);
 		void LoadTheme(Theme theme);
 
 		void BeginDockspace();
@@ -52,6 +54,7 @@ namespace KE
 		bool NewFrameIsCalled() { return newFrameIsCalled; }
 		ImGuiID GetDockspaceID() { return dockspaceID; }
 		DockSides& GetDockSides() { return dockSides; }
+		ImFont* GetBoldFont() const { return loadedBoldFont; }
 		Theme GetTheme() { return theme.GetTheme(); }
 
 		int DetectGLContextVersion();
@@ -68,6 +71,8 @@ namespace KE
 		ImGuiID dockspaceID;
 		DockSides dockSides;
 		Font* loadedFont;
+		Font* boldFont;
+		ImFont* loadedBoldFont;
 		ImGuiTheme theme;
 		std::string iniFilePath;
 

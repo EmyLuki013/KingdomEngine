@@ -38,6 +38,8 @@ namespace Editor
             else if (font->properties.filePath == KE::Core::FONTS_DIR + "\\Roboto-Bold.ttf")
             {
                 font->properties.name = "Default Bold";
+                if (KE::ImGuiManager::Get().IsEnabled())
+                    KE::ImGuiManager::Get().LoadBoldFont(font);
             }
         }
     }

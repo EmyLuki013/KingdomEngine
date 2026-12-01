@@ -74,6 +74,9 @@ namespace KE
 			case DockSide::MAIN:
 				ImGui::DockBuilderDockWindow(name, imguiManager.GetDockSides().dock_main);
 				break;
+			case DockSide::MAIN_RIGHT:
+				ImGui::DockBuilderDockWindow(name, imguiManager.GetDockSides().dock_main_right);
+				break;
 			default:
 				break;
 			}

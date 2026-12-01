@@ -972,6 +972,8 @@ namespace Editor
 			{
 				auto* markdownWindow = dynamic_cast<MarkdownWindow*>(
 					KE::ImWindowManager::Get().GetWindow("Markdown"));
+				auto* codeEditorWindow = dynamic_cast<CodeEditorWindow*>(
+					KE::ImWindowManager::Get().GetWindow("Code Editor"));
 				if (!markdownWindow)
 				{
 					LOG_ERROR("Markdown window was not found");
@@ -979,7 +981,11 @@ namespace Editor
 				}
 
 				if (markdownWindow->OpenFile(path))
+				{
+					if (codeEditorWindow)
+						markdownWindow->DockBeside(codeEditorWindow->properties.dockID);
 					KE::ImWindowManager::Get().FocusWindow("Markdown");
+				}
 				return;
 			}
 

@@ -1,0 +1,47 @@
+# Componentes
+
+Os componentes adicionam comportamento a um [`GameObject`](../KingdomEngine/include/KingdomEngine/Scene/GameObject.h). No momento, a engine possui `Transform`, `Sprite` e `Script`.
+
+## Regras gerais
+
+- Todo GameObject recebe um `Transform` automaticamente. Ele não pode ser removido.
+- `GameObject::AddComponent<T>()` devolve o componente existente se já houver um daquele tipo; não cria duplicatas.
+- Componentes com `Enabled` desligado não recebem `Update`, `PrepareRender` nem `Render`.
+- Desativar o GameObject também interrompe a atualização e renderização dos filhos.
+- `Transform`, `Sprite` e `Script` são os tipos serializados no arquivo de cena atual.
+
+## Transform
+
+Define a transformação local do GameObject:
+
+| Propriedade | Padrão | Descrição |
+| --- | --- | --- |
+| `position` | `(0, 0, 0)` | Posição local. |
+| `rotation` | `(0, 0, 0)` | Rotação local em graus, aplicada nos eixos X, Y e Z. |
+| `scale` | `(1, 1, 1)` | Escala local. |
+
+A matriz local é composta por translação, rotações X/Y/Z e escala. Na hierarquia, a matriz mundial combina a matriz do pai com a matriz local do objeto. Desabilitar o Transform faz a renderização usar uma matriz local identidade, sem remover os outros componentes do objeto.
+
+No editor, os valores são alterados no painel Properties. Em C++, as propriedades são campos `glm::vec3` públicos de [`Transform`](../KingdomEngine/include/KingdomEngine/Scene/Transform.h).
+
+## Sprite
+
+[`SpriteComponent`](../KingdomEngine/include/KingdomEngine/Scene/SpriteComponent.h) desenha uma textura no objeto usando a transformação da hierarquia.
+
+- `SetTexturePath(path)` escolhe a imagem; o caminho é serializado junto com o componente.
+- Caminhos relativos são resolvidos em relação ao asset root da cena. Se não houver asset root, são resolvidos pelo diretório de trabalho.
+- O editor oferece um seletor de texturas para arquivos PNG, JPG/JPEG, BMP e TGA.
+- Uma imagem vazia ou que ainda não pode ser carregada não produz desenho.
+
+No editor, adicione o componente pelo menu **Add Component** e escolha a textura em **Select Texture**.
+
+## Lua Script
+
+[`ScriptComponent`](../KingdomEngine/include/KingdomEngine/Scene/ScriptComponent.h) executa um arquivo Lua anexado ao GameObject. O script é carregado apenas durante a execução do jogo, não enquanto a cena está sendo editada.
+
+- `SetScriptPath(path)` define o arquivo; caminhos relativos usam o asset root da cena.
+- No primeiro update habilitado, o componente carrega o arquivo e chama `on_start(self)`, se definida.
+- A cada update seguinte, chama `on_update(self, dt)`, se definida.
+- As funções de callback são opcionais. Um erro de carregamento ou callback é enviado ao log e interrompe a execução daquele componente.
+
+As funções acessíveis ao script e os detalhes do argumento `self` estão em [Lua API](./lua-api.md).
