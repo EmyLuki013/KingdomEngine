@@ -52,8 +52,9 @@ No editor, adicione **Label** pelo menu **Add Component** e edite texto, fonte, 
 [`AudioStreamComponent`](../KingdomEngine/include/KingdomEngine/Scene/AudioStreamComponent.h) reproduz um arquivo de áudio durante a execução usando SDL_mixer.
 
 - `SetAudioPath(path)` escolhe o arquivo; caminhos relativos usam o asset root da cena.
-- O áudio começa quando a cena entra em execução. O loop fica ligado por padrão e pode ser alterado com `SetLooping`.
-- `SetVolume(volume)` define o volume normalizado entre 0 e 1.
+- Com **Auto Play** ligado (padrão), o áudio começa quando a cena entra em execução; desligue a opção para iniciar manualmente com `Play()`.
+- O loop fica ligado por padrão e pode ser alterado com `SetLooping`.
+- `SetVolume(volume)` usa porcentagem, de 0 a 100.
 - O SDL_mixer disponibiliza um único canal de música: iniciar outro `AudioStream` substitui o que estiver tocando. Desabilitar ou remover o componente interrompe sua reprodução.
 
 No editor, selecione **AudioStream** pelo menu **Add Component** e escolha o arquivo em **Select Audio**. O seletor inclui WAV, MP3, OGG, FLAC e MIDI, formatos disponíveis na distribuição SDL_mixer incluída no projeto.

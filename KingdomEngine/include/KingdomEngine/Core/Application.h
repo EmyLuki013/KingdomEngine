@@ -43,6 +43,7 @@ namespace KE
 		SceneManager& GetSceneManager() { return sceneManager; }
 		const SceneManager& GetSceneManager() const { return sceneManager; }
 		void SetSceneViewportSize(float width, float height);
+		void SetSceneViewCamera(float centerX, float centerY, float zoom);
 		bool StartRuntimeScene(const std::filesystem::path& scenePath,
 			const std::filesystem::path& assetRoot, std::string& error);
 		void StopRuntimeScene();
@@ -67,6 +68,9 @@ namespace KE
 		std::unique_ptr<Scene> runtimeScene;
 		float sceneViewportWidth = 1.0f;
 		float sceneViewportHeight = 1.0f;
+		float sceneViewCenterX = 0.0f;
+		float sceneViewCenterY = 0.0f;
+		float sceneViewZoom = 1.0f;
 	};
 
 	Application* CreateApplication();

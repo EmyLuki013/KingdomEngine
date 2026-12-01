@@ -12,9 +12,9 @@ namespace Editor
 	class ConfigWindow : public KE::ImWindow
 	{
 	public:
-		ConfigWindow() : KE::ImWindow("Engine Configuration", 397, 43, 678, 520, false, false, KE::DockSide::NONE)
+		ConfigWindow() : KE::ImWindow("Engine Configuration", 200, 50, 900, 700, false, false, KE::DockSide::NONE)
 		{
-			properties.flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse;
+			properties.flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse;
 		}
 
 		void OnReady() override

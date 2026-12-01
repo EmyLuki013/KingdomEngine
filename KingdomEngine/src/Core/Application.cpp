@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 #include <SDL/SDL.h>
 #include <SDL/SDL_mixer.h>
@@ -98,6 +99,20 @@ namespace KE
 		}
 	}
 
+	void Application::SetSceneViewCamera(float centerX, float centerY, float zoom)
+	{
+		if (!std::isfinite(centerX) || !std::isfinite(centerY) ||
+			!std::isfinite(zoom) || zoom <= 0.0f)
+		{
+			LOG_WARN("Ignoring invalid scene view camera values");
+			return;
+		}
+
+		sceneViewCenterX = std::clamp(centerX, -1000000.0f, 1000000.0f);
+		sceneViewCenterY = std::clamp(centerY, -1000000.0f, 1000000.0f);
+		sceneViewZoom = std::clamp(zoom, 0.05f, 50.0f);
+	}
+
 	bool Application::StartRuntimeScene(const std::filesystem::path& scenePath,
 		const std::filesystem::path& assetRoot, std::string& error)
 	{
@@ -107,6 +122,9 @@ namespace KE
 			error = "A runtime scene is already active";
 			return false;
 		}
+
+		if (mixerInitialized)
+			Mix_HaltMusic();
 
 		std::unique_ptr<Scene> loadedScene = Scene::LoadFromFile(scenePath, error);
 		if (!loadedScene)
@@ -248,12 +266,17 @@ namespace KE
 				if (isGameApplication || runtimeScene)
 					scene->Update(deltaTime);
 
-				constexpr float viewHeight = 10.0f;
+				const bool useEditorCamera = !isGameApplication && !runtimeScene;
+				const float viewHeight = useEditorCamera ? 10.0f / sceneViewZoom : 10.0f;
 				const float aspect = sceneViewportWidth / sceneViewportHeight;
 				const float halfHeight = viewHeight * 0.5f;
 				const float halfWidth = halfHeight * aspect;
 				const glm::mat4 viewProjection = glm::ortho(
-					-halfWidth, halfWidth, -halfHeight, halfHeight, -100.0f, 100.0f);
+					(useEditorCamera ? sceneViewCenterX : 0.0f) - halfWidth,
+					(useEditorCamera ? sceneViewCenterX : 0.0f) + halfWidth,
+					(useEditorCamera ? sceneViewCenterY : 0.0f) - halfHeight,
+					(useEditorCamera ? sceneViewCenterY : 0.0f) + halfHeight,
+					-100.0f, 100.0f);
 				scene->Render(viewProjection);
 			}
 			Renderer::GetFramebuffer().Unbind();

@@ -7,6 +7,8 @@
 #include <KingdomEngine/Renderer/OpenGL/Sprite.h>
 #include <KingdomEngine/Renderer/OpenGL/TextureManager.h>
 
+#include <SDL/SDL_mixer.h>
+
 #include "KingdomEditor/ImWindows/CodeEditorWindow.h"
 #include "KingdomEditor/ImWindows/MarkdownWindow.h"
 #include "KingdomEditor/Project/ProjectManager.h"
@@ -39,6 +41,12 @@ namespace Editor
 			creatingLuaScript = false;
 		}
 
+		~ContentBrowserWindow() override
+		{
+			if (KE::Application::GetInstance())
+				CloseAudioPreview();
+		}
+
 		void OnReady() override
 		{
 			directoryIcon.LoadTexture(KE::Core::ICONS_DIR + "\\DirectoryIcon.png");
@@ -49,6 +57,7 @@ namespace Editor
 			shadersIcon.LoadTexture(KE::Core::ICONS_DIR + "\\ShadersIcon.png");
 			fontIcon.LoadTexture(KE::Core::ICONS_DIR + "\\TffIcon.png");
 			luaScriptIcon.LoadTexture(KE::Core::ICONS_DIR + "\\LuaScriptIcon.png");
+			audioFileIcon.LoadTexture(KE::Core::ICONS_DIR + "\\AudioFileIcon.png");
 		}
 
 		void OnRender() override
@@ -56,6 +65,7 @@ namespace Editor
 			const auto* project = ProjectManager::Get().GetLoadedProject();
 			if (!project)
 			{
+				CloseAudioPreview();
 				thumbnailCache.clear();
 				auto* application = KE::Application::GetInstance();
 				if (application)
@@ -76,6 +86,7 @@ namespace Editor
 
 			if (projectPath != project->properties.path)
 			{
+				CloseAudioPreview();
 				projectPath = project->properties.path;
 				currentDirectory = projectPath;
 				selectedItems.clear();
@@ -88,6 +99,7 @@ namespace Editor
 			{
 				LOG_ERROR("Content Browser directory does not exist: " + currentDirectory.string());
 				currentDirectory = projectPath;
+				CloseAudioPreview();
 			}
 
 			HandleKeyboardShortcuts();
@@ -158,6 +170,7 @@ namespace Editor
 				{
 					SelectItem(path, entries);
 					UpdateImagePreview(path);
+					UpdateAudioPreview(path);
 				}
 				if (doubleClicked)
 				{
@@ -199,6 +212,7 @@ namespace Editor
 				{
 					SelectItem(path, entries);
 					UpdateImagePreview(path);
+					UpdateAudioPreview(path);
 				}
 				if (labelDoubleClicked)
 				{
@@ -229,6 +243,7 @@ namespace Editor
 				selectionAnchor.clear();
 				imagePreviewPath.clear();
 				imagePreviewOpen = false;
+				CloseAudioPreview();
 			}
 			if (!selectedItems.empty())
 				ImGui::Text("%zu selected", selectedItems.size());
@@ -237,6 +252,7 @@ namespace Editor
 			RenderCreationPopup();
 			RenderRenamePopup();
 			RenderImagePreview();
+			RenderAudioPreview();
 		}
 
 	private:
@@ -261,6 +277,18 @@ namespace Editor
 			const std::string extension = GetExtension(path);
 			return extension == ".png" || extension == ".jpg" || extension == ".jpeg" ||
 				extension == ".bmp" || extension == ".tga" || extension == ".gif";
+		}
+
+		static bool IsAudioFile(const std::filesystem::path& path)
+		{
+			const std::string extension = GetExtension(path);
+			return extension == ".mp3" || extension == ".mp4" || extension == ".wav" ||
+				extension == ".wave" || extension == ".ogg" || extension == ".oga" ||
+				extension == ".flac" || extension == ".aac" || extension == ".m4a" ||
+				extension == ".wma" || extension == ".opus" || extension == ".aif" ||
+				extension == ".aiff" || extension == ".mid" || extension == ".midi" ||
+				extension == ".mod" || extension == ".xm" || extension == ".it" ||
+				extension == ".s3m";
 		}
 
 		static bool IsCodeFile(const std::filesystem::path& path)
@@ -310,6 +338,14 @@ namespace Editor
 				return &shadersIcon;
 			if (extension == ".ttf" || extension == ".ttc" || extension == ".otf" || extension == ".tff")
 				return &fontIcon;
+			if (extension == ".mp3" || extension == ".mp4" || extension == ".wav" ||
+				extension == ".wave" || extension == ".ogg" || extension == ".oga" ||
+				extension == ".flac" || extension == ".aac" || extension == ".m4a" ||
+				extension == ".wma" || extension == ".opus" || extension == ".aif" ||
+				extension == ".aiff" || extension == ".mid" || extension == ".midi" ||
+				extension == ".mod" || extension == ".xm" || extension == ".it" ||
+				extension == ".s3m")
+				return &audioFileIcon;
 			return &fileIcon;
 		}
 
@@ -351,6 +387,113 @@ namespace Editor
 			}
 		}
 
+		void UpdateAudioPreview(const std::filesystem::path& path)
+		{
+			if (!IsAudioFile(path) || !IsSelected(path))
+			{
+				CloseAudioPreview();
+				return;
+			}
+
+			if (audioPreviewPath != path)
+			{
+				StopAudioPreviewPlayback();
+				if (audioPreviewMusic)
+				{
+					if (KE::Application::GetInstance())
+						Mix_FreeMusic(audioPreviewMusic);
+					audioPreviewMusic = nullptr;
+				}
+				audioPreviewPath = path;
+				audioPreviewError.clear();
+			}
+
+			imagePreviewPath.clear();
+			imagePreviewOpen = false;
+			audioPreviewOpen = true;
+		}
+
+		void StopAudioPreviewPlayback()
+		{
+			if (audioPreviewIsPlaying)
+			{
+				const KE::Application* application = KE::Application::GetInstance();
+				if (!application || !application->IsRuntimeSceneRunning())
+					Mix_HaltMusic();
+				audioPreviewIsPlaying = false;
+			}
+		}
+
+		void CloseAudioPreview()
+		{
+			StopAudioPreviewPlayback();
+			if (audioPreviewMusic)
+			{
+				if (KE::Application::GetInstance())
+					Mix_FreeMusic(audioPreviewMusic);
+				audioPreviewMusic = nullptr;
+			}
+			audioPreviewPath.clear();
+			audioPreviewError.clear();
+			audioPreviewOpen = false;
+		}
+
+		void StartAudioPreview()
+		{
+			KE::Application* application = KE::Application::GetInstance();
+			if (!application || application->IsRuntimeSceneRunning())
+			{
+				audioPreviewError = "Audio preview is unavailable while the game is running";
+				return;
+			}
+
+			int frequency = 0;
+			Uint16 format = 0;
+			int channels = 0;
+			if (Mix_QuerySpec(&frequency, &format, &channels) == 0)
+			{
+				audioPreviewError = "SDL_mixer has no open audio device";
+				LOG_ERROR(audioPreviewError);
+				return;
+			}
+
+			if (!audioPreviewMusic)
+			{
+				const std::string path = audioPreviewPath.u8string();
+				audioPreviewMusic = Mix_LoadMUS(path.c_str());
+				if (!audioPreviewMusic)
+				{
+					audioPreviewError = "Could not load audio preview '" + path + "': " + Mix_GetError();
+					LOG_ERROR(audioPreviewError);
+					return;
+				}
+			}
+
+			audioPreviewIsPlaying = false;
+			Mix_HaltMusic();
+			Mix_VolumeMusic(MIX_MAX_VOLUME);
+			if (Mix_PlayMusic(audioPreviewMusic, 0) != 0)
+			{
+				audioPreviewError = "Could not play audio preview: " + std::string(Mix_GetError());
+				LOG_ERROR(audioPreviewError);
+				return;
+			}
+
+			audioPreviewError.clear();
+			audioPreviewIsPlaying = true;
+		}
+
+		void ToggleAudioPreviewPause()
+		{
+			if (!audioPreviewIsPlaying)
+				return;
+
+			if (Mix_PausedMusic())
+				Mix_ResumeMusic();
+			else
+				Mix_PauseMusic();
+		}
+
 		void NavigateTo(const std::filesystem::path& path)
 		{
 			currentDirectory = path;
@@ -358,6 +501,7 @@ namespace Editor
 			selectionAnchor.clear();
 			imagePreviewPath.clear();
 			imagePreviewOpen = false;
+			CloseAudioPreview();
 		}
 
 		void HandleKeyboardShortcuts()
@@ -694,6 +838,8 @@ namespace Editor
 
 		void StartRename(const std::filesystem::path& path)
 		{
+			if (audioPreviewOpen && IsSameOrChildPath(audioPreviewPath, path))
+				CloseAudioPreview();
 			renamePath = path;
 			const std::string filename = path.filename().string();
 			std::strncpy(renameItemName, filename.c_str(), sizeof(renameItemName) - 1);
@@ -741,6 +887,7 @@ namespace Editor
 							selectionAnchor.clear();
 							imagePreviewPath.clear();
 							imagePreviewOpen = false;
+							CloseAudioPreview();
 							ImGui::CloseCurrentPopup();
 						}
 					}
@@ -778,6 +925,51 @@ namespace Editor
 			ImGui::End();
 			if (!imagePreviewOpen)
 				imagePreviewPath.clear();
+		}
+
+		void RenderAudioPreview()
+		{
+			if (!audioPreviewOpen || audioPreviewPath.empty())
+				return;
+
+			KE::Application* application = KE::Application::GetInstance();
+			if (application && application->IsRuntimeSceneRunning())
+			{
+				CloseAudioPreview();
+				return;
+			}
+
+			if (audioPreviewIsPlaying && Mix_PlayingMusic() == 0)
+				audioPreviewIsPlaying = false;
+
+			ImGui::SetNextWindowSize(ImVec2(380.0f, 130.0f), ImGuiCond_FirstUseEver);
+			if (ImGui::Begin("Audio Preview", &audioPreviewOpen, ImGuiWindowFlags_AlwaysAutoResize))
+			{
+				ImGui::TextWrapped("%s", audioPreviewPath.filename().string().c_str());
+				ImGui::Separator();
+				if (ImGui::Button("Play"))
+					StartAudioPreview();
+				ImGui::SameLine();
+				ImGui::BeginDisabled(!audioPreviewIsPlaying);
+				if (ImGui::Button(Mix_PausedMusic() ? "Resume" : "Pause"))
+					ToggleAudioPreviewPause();
+				ImGui::EndDisabled();
+				ImGui::SameLine();
+				ImGui::BeginDisabled(!audioPreviewIsPlaying);
+				if (ImGui::Button("Stop"))
+					StopAudioPreviewPlayback();
+				ImGui::EndDisabled();
+				ImGui::SameLine();
+				ImGui::TextDisabled("%s", audioPreviewIsPlaying
+					? (Mix_PausedMusic() ? "Paused" : "Playing")
+					: "Stopped");
+				if (!audioPreviewError.empty())
+					ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", audioPreviewError.c_str());
+			}
+			ImGui::End();
+
+			if (!audioPreviewOpen)
+				CloseAudioPreview();
 		}
 
 		void SetClipboard(bool cut)
@@ -830,6 +1022,9 @@ namespace Editor
 
 		bool MovePath(const std::filesystem::path& source, const std::filesystem::path& destination)
 		{
+			if (audioPreviewOpen && IsSameOrChildPath(audioPreviewPath, source))
+				CloseAudioPreview();
+
 			if (source.lexically_normal() == destination.lexically_normal())
 				return false;
 
@@ -883,6 +1078,12 @@ namespace Editor
 
 		void DeleteSelectedItems()
 		{
+			if (audioPreviewOpen && std::any_of(selectedItems.begin(), selectedItems.end(),
+				[this](const std::filesystem::path& path)
+				{
+					return IsSameOrChildPath(audioPreviewPath, path);
+				}))
+				CloseAudioPreview();
 			for (const auto& path : selectedItems)
 			{
 				if (IsMainSceneWithin(path) || IsActiveSceneWithin(path))
@@ -1008,6 +1209,7 @@ namespace Editor
 		std::filesystem::path selectionAnchor;
 		std::filesystem::path renamePath;
 		std::filesystem::path imagePreviewPath;
+		std::filesystem::path audioPreviewPath;
 		std::vector<std::filesystem::path> selectedItems;
 		std::vector<std::filesystem::path> clipboardItems;
 		KE::Sprite directoryIcon;
@@ -1018,6 +1220,9 @@ namespace Editor
 		KE::Sprite shadersIcon;
 		KE::Sprite fontIcon;
 		KE::Sprite luaScriptIcon;
+		KE::Sprite audioFileIcon;
+		Mix_Music* audioPreviewMusic = nullptr;
+		std::string audioPreviewError;
 		char newItemName[256];
 		char renameItemName[256];
 		bool creatingDirectory;
@@ -1026,6 +1231,8 @@ namespace Editor
 		bool renamePopupRequested = false;
 		bool createPopupRequested = false;
 		bool imagePreviewOpen = false;
+		bool audioPreviewOpen = false;
+		bool audioPreviewIsPlaying = false;
 	};
 }
 

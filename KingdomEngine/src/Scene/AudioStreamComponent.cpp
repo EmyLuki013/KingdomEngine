@@ -19,10 +19,11 @@ namespace KE
 	AudioStreamComponent::AudioStreamComponent(GameObject* gameObject)
 		: Component(gameObject)
 		, music(nullptr)
+		, autoPlay(true)
 		, looping(true)
 		, startAttempted(false)
 		, isPlaying(false)
-		, volume(1.0f)
+		, volume(100.0f)
 	{
 	}
 
@@ -53,11 +54,22 @@ namespace KE
 		MarkDirty();
 	}
 
+	void AudioStreamComponent::SetAutoPlay(bool value)
+	{
+		if (autoPlay == value)
+			return;
+
+		autoPlay = value;
+		if (autoPlay && !isPlaying)
+			startAttempted = false;
+		MarkDirty();
+	}
+
 	void AudioStreamComponent::SetVolume(float value)
 	{
-		if (!std::isfinite(value) || value < 0.0f || value > 1.0f)
+		if (!std::isfinite(value) || value < 0.0f || value > 100.0f)
 		{
-			LOG_WARN("AudioStream volume must be between 0 and 1");
+			LOG_WARN("AudioStream volume must be between 0% and 100%");
 			return;
 		}
 		if (volume == value)
@@ -65,7 +77,7 @@ namespace KE
 
 		volume = value;
 		if (activeAudioStream == this)
-			Mix_VolumeMusic(static_cast<int>(std::lround(volume * MIX_MAX_VOLUME)));
+			Mix_VolumeMusic(static_cast<int>(std::lround(volume * 0.01f * MIX_MAX_VOLUME)));
 		MarkDirty();
 	}
 
@@ -86,7 +98,7 @@ namespace KE
 		if (!startAttempted)
 		{
 			startAttempted = true;
-			if (!audioPath.empty())
+			if (autoPlay && !audioPath.empty())
 				Play();
 		}
 
@@ -123,7 +135,7 @@ namespace KE
 			activeAudioStream = nullptr;
 		}
 
-		Mix_VolumeMusic(static_cast<int>(std::lround(volume * MIX_MAX_VOLUME)));
+		Mix_VolumeMusic(static_cast<int>(std::lround(volume * 0.01f * MIX_MAX_VOLUME)));
 		if (Mix_PlayMusic(music, looping ? -1 : 0) != 0)
 		{
 			LOG_ERROR("Could not play AudioStream '" + resolvedPath + "': " + Mix_GetError());

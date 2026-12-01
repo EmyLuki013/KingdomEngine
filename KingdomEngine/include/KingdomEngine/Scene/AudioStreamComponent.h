@@ -16,6 +16,8 @@ namespace KE
 
 		const std::string& GetAudioPath() const { return audioPath; }
 		void SetAudioPath(const std::string& value);
+		bool IsAutoPlay() const { return autoPlay; }
+		void SetAutoPlay(bool value);
 		bool IsLooping() const { return looping; }
 		void SetLooping(bool value);
 		float GetVolume() const { return volume; }
@@ -35,6 +37,7 @@ namespace KE
 		std::string audioPath;
 		std::string resolvedAudioPath;
 		Mix_Music* music;
+		bool autoPlay;
 		bool looping;
 		bool startAttempted;
 		bool isPlaying;

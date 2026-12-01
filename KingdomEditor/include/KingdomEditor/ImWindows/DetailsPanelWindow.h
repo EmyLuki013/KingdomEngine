@@ -270,10 +270,14 @@ namespace Editor
 				bool looping = audioStream->IsLooping();
 				if (ImGui::Checkbox("Loop##AudioStream", &looping))
 					audioStream->SetLooping(looping);
+				bool autoPlay = audioStream->IsAutoPlay();
+				if (ImGui::Checkbox("Auto Play##AudioStream", &autoPlay))
+					audioStream->SetAutoPlay(autoPlay);
 				float volume = audioStream->GetVolume();
-				if (ImGui::SliderFloat("Volume##AudioStream", &volume, 0.0f, 1.0f, "%.2f"))
+				if (ImGui::SliderFloat("Volume##AudioStream", &volume, 0.0f, 100.0f, "%.0f%%"))
 					audioStream->SetVolume(volume);
-				ImGui::TextDisabled("%s", audioStream->IsPlaying() ? "Playing" : "Starts when the game runs");
+				ImGui::TextDisabled("%s", audioStream->IsPlaying() ? "Playing" :
+					autoPlay ? "Auto Play on start" : "Stopped");
 				if (ImGui::Button("Remove AudioStream"))
 					object->RemoveComponent<KE::AudioStreamComponent>();
 			}

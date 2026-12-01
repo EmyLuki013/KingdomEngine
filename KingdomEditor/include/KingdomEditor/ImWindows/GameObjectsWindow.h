@@ -43,6 +43,7 @@ namespace Editor
 			if (!scene)
 			{
 				ImGui::TextDisabled("No active scene");
+				DeselectOnBackgroundClick();
 				return;
 			}
 
@@ -94,9 +95,17 @@ namespace Editor
 				for (const auto& object : scene->GetRootObjects())
 					RenderObject(*object);
 			}
+			DeselectOnBackgroundClick();
 		}
 
 	private:
+		static void DeselectOnBackgroundClick()
+		{
+			if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+				!ImGui::IsAnyItemHovered())
+				selectedSceneObjectId = 0;
+		}
+
 		static void RenderSceneSelector(KE::SceneManager& sceneManager, KE::Scene& scene)
 		{
 			const std::filesystem::path activePath = sceneManager.GetActiveScenePath();

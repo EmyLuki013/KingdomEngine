@@ -21,11 +21,13 @@ namespace KE
 	namespace
 	{
 		constexpr const char* SceneFormat = "KingdomEngineScene";
-		constexpr unsigned SceneFormatVersion = 5;
+		constexpr unsigned SceneFormatVersion = 6;
 		constexpr unsigned ComponentSceneFormatVersion = 2;
 		constexpr unsigned ScriptSceneFormatVersion = 3;
 		constexpr unsigned LabelSceneFormatVersion = 4;
 		constexpr unsigned AudioStreamSceneFormatVersion = 5;
+		constexpr unsigned AudioStreamPercentageVolumeSceneFormatVersion = 6;
+		constexpr unsigned AudioStreamAutoPlaySceneFormatVersion = 6;
 		constexpr unsigned LegacySceneFormatVersion = 1;
 		constexpr unsigned MaxHierarchyDepth = 256;
 
@@ -134,6 +136,8 @@ namespace KE
 						static_cast<rapidjson::SizeType>(audioStream->GetAudioPath().size()));
 					writer.Key("looping");
 					writer.Bool(audioStream->IsLooping());
+					writer.Key("autoPlay");
+					writer.Bool(audioStream->IsAutoPlay());
 					writer.Key("volume");
 					writer.Double(audioStream->GetVolume());
 					writer.EndObject();
@@ -542,18 +546,22 @@ namespace KE
 						if (hasAudioStream ||
 							!component.HasMember("audioPath") || !component["audioPath"].IsString() ||
 							!component.HasMember("looping") || !component["looping"].IsBool() ||
-							!component.HasMember("volume") || !component["volume"].IsNumber())
+							!component.HasMember("volume") || !component["volume"].IsNumber() ||
+							(formatVersion >= AudioStreamAutoPlaySceneFormatVersion &&
+								(!component.HasMember("autoPlay") || !component["autoPlay"].IsBool())))
 						{
 							error = "Scene AudioStream component has missing or invalid fields";
 							return false;
 						}
 
-						const double volumeValue = component["volume"].GetDouble();
+						double volumeValue = component["volume"].GetDouble();
+						if (formatVersion < AudioStreamPercentageVolumeSceneFormatVersion)
+							volumeValue *= 100.0;
 						const float volume = static_cast<float>(volumeValue);
 						if (!std::isfinite(volumeValue) || !std::isfinite(volume) ||
-							volume < 0.0f || volume > 1.0f)
+							volume < 0.0f || volume > 100.0f)
 						{
-							error = "Scene AudioStream volume must be between 0 and 1";
+							error = "Scene AudioStream volume must be between 0 and 100";
 							return false;
 						}
 						hasAudioStream = true;
@@ -562,6 +570,9 @@ namespace KE
 						audioStream->SetAudioPath(std::string(
 							component["audioPath"].GetString(), component["audioPath"].GetStringLength()));
 						audioStream->SetLooping(component["looping"].GetBool());
+						audioStream->SetAutoPlay(formatVersion >= AudioStreamAutoPlaySceneFormatVersion
+							? component["autoPlay"].GetBool()
+							: true);
 						audioStream->SetVolume(volume);
 						audioStream->SetEnabled(component["enabled"].GetBool());
 					}
