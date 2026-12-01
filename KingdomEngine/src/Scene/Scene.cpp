@@ -478,8 +478,15 @@ namespace KE
 
 	void Scene::Update(float deltaTime)
 	{
+		std::vector<ObjectId> rootIds;
+		rootIds.reserve(roots.size());
 		for (const auto& object : roots)
-			object->Update(deltaTime);
+			rootIds.push_back(object->GetId());
+		for (ObjectId rootId : rootIds)
+		{
+			if (GameObject* object = FindObject(rootId))
+				object->Update(deltaTime);
+		}
 	}
 
 	void Scene::PrepareRenderResources()

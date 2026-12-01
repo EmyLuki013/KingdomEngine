@@ -48,8 +48,15 @@ namespace KE
 				component->Update(deltaTime);
 		}
 
+		std::vector<ObjectId> childIds;
+		childIds.reserve(children.size());
 		for (const auto& child : children)
-			child->Update(deltaTime);
+			childIds.push_back(child->GetId());
+		for (ObjectId childId : childIds)
+		{
+			if (GameObject* child = owner->FindObject(childId))
+				child->Update(deltaTime);
+		}
 	}
 
 	void GameObject::PrepareRender()

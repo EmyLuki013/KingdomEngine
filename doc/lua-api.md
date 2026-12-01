@@ -2,7 +2,7 @@
 
 ## Estado atual
 
-A engine **não exporta suas classes C++ como classes Lua**. O `ScriptComponent` registra somente um metatable para `GameObject` e entrega ao script um handle userdata chamado `self`. Portanto, não há acesso geral a `Scene`, componentes, renderer ou outras classes C++ por Lua.
+A engine **não exporta suas classes C++ como classes Lua**. O `ScriptComponent` entrega ao script handles userdata para `GameObject` e componentes, além de tabelas globais com APIs específicas. Isso não dá acesso geral a `Scene`, renderer ou outras classes C++.
 
 Cada `ScriptComponent` cria um estado Lua próprio e abre as bibliotecas padrão. O script é carregado a partir do caminho configurado no componente; caminhos relativos são resolvidos em relação ao asset root da cena.
 
@@ -34,8 +34,26 @@ Os métodos usam a sintaxe Lua com `:`; `self` é passado automaticamente como p
 | `self:set_active(value)` | Ativa ou desativa o GameObject. Use `true` ou `false`. |
 | `self:find_object(name)` | Procura pelo nome na mesma cena e retorna outro handle ou `nil`. |
 | `self:get_component(Component.Type)` | Retorna um handle para o componente ou `nil` se o objeto não o tiver. |
+| `self:clone()` | Clona o GameObject e sua hierarquia como irmão, retornando um handle para a cópia. |
 
 As funções `set_*` não retornam valor. Os setters de posição, rotação e escala atualizam a cena para que o editor reconheça as alterações.
+
+## Clonar e instanciar GameObjects
+
+`self:clone()` cria uma cópia do próprio objeto, seus filhos e componentes, como irmão do original. `Scene.instantiate(template)` clona um handle existente na mesma cena e cria a cópia como objeto raiz. Ambas as funções retornam o handle da nova cópia, preservam as propriedades e criam IDs novos; os scripts da cópia iniciam no próximo frame. A engine ainda não possui assets Prefab: o template precisa existir na cena, por exemplo encontrado com `self:find_object(name)`.
+
+```lua
+local template = self:find_object("ProjectileTemplate")
+if template then
+    local projectile = Scene.instantiate(template)
+    local transform = projectile:get_component(Component.Transform)
+    if transform then
+        transform:set_position(0, 0, 0)
+    end
+end
+```
+
+Uma cópia feita por `self:clone()` mantém o pai do original e é inserida ao lado dele. `Scene.instantiate(template)` cria a cópia na raiz da cena.
 
 ## Componentes acessados por Lua
 

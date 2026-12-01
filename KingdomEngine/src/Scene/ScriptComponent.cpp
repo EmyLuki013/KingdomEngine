@@ -250,6 +250,21 @@ namespace KE
 			return 1;
 		}
 
+		int LuaCloneSelf(lua_State* state)
+		{
+			LuaGameObjectHandle* handle = CheckGameObjectHandle(state);
+			ResolveGameObject(state, handle);
+			GameObject* clone = handle->scene->DuplicateObject(handle->id);
+			if (!clone)
+			{
+				luaL_error(state, "Could not clone GameObject");
+				return 0;
+			}
+
+			PushGameObjectHandle(state, handle->scene, clone->GetId());
+			return 1;
+		}
+
 		int LuaGetComponent(lua_State* state)
 		{
 			LuaGameObjectHandle* handle = CheckGameObjectHandle(state);
@@ -285,6 +300,30 @@ namespace KE
 
 			PushComponentHandle(state, handle->scene, handle->id, kind);
 			return 1;
+		}
+
+		int LuaSceneInstantiate(lua_State* state)
+		{
+			LuaGameObjectHandle* templateHandle = CheckGameObjectHandle(state);
+			ResolveGameObject(state, templateHandle);
+			GameObject* instance =
+				templateHandle->scene->CloneObject(templateHandle->id);
+			if (!instance)
+			{
+				luaL_error(state, "Could not instantiate GameObject template");
+				return 0;
+			}
+
+			PushGameObjectHandle(state, templateHandle->scene, instance->GetId());
+			return 1;
+		}
+
+		void RegisterSceneApi(lua_State* state)
+		{
+			lua_newtable(state);
+			lua_pushcfunction(state, LuaSceneInstantiate);
+			lua_setfield(state, -2, "instantiate");
+			lua_setglobal(state, "Scene");
 		}
 
 		int LuaComponentIsEnabled(lua_State* state)
@@ -928,6 +967,7 @@ namespace KE
 					{ "is_active", LuaIsActive },
 					{ "set_active", LuaSetActive },
 					{ "find_object", LuaFindObject },
+					{ "clone", LuaCloneSelf },
 					{ "get_component", LuaGetComponent },
 					{ nullptr, nullptr }
 				};
@@ -1004,6 +1044,7 @@ namespace KE
 
 		luaL_openlibs(state);
 		RegisterComponentApi(state);
+		RegisterSceneApi(state);
 		RegisterGameObjectApi(state);
 		RegisterInputApi(state);
 
