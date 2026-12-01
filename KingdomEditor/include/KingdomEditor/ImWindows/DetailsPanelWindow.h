@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cfloat>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -78,23 +79,29 @@ namespace Editor
 				object->SetActive(active);
 
 			ImGui::Separator();
+			ImGui::TextUnformatted("Transform Component");
 			KE::Transform& transform = object->GetTransform();
 			bool transformChanged = false;
-			transformChanged |= ImGui::DragFloat3("Position", &transform.position.x, 0.1f);
-			transformChanged |= ImGui::DragFloat3("Rotation", &transform.rotation.x, 0.5f);
-			transformChanged |= ImGui::DragFloat3("Scale", &transform.scale.x, 0.1f);
+			transformChanged |= RenderVector3Input("Position", transform.position);
+			transformChanged |= RenderVector3Input("Rotation", transform.rotation);
+			transformChanged |= RenderVector3Input("Scale", transform.scale);
 			if (transformChanged)
 				scene->MarkDirty();
 
 			bool transformEnabled = transform.IsEnabled();
-			if (ImGui::Checkbox("Transform Enabled", &transformEnabled))
+			if (ImGui::Checkbox("Enabled##Transform", &transformEnabled))
 				transform.SetEnabled(transformEnabled);
 
 			ImGui::Separator();
 			KE::SpriteComponent* sprite = object->GetComponent<KE::SpriteComponent>();
 			KE::ScriptComponent* script = object->GetComponent<KE::ScriptComponent>();
+			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.42f, 0.72f, 1.0f));
+			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.20f, 0.50f, 0.82f, 1.0f));
+			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.35f, 0.64f, 1.0f));
 			if (ImGui::Button("Add Component"))
 				ImGui::OpenPopup("AddComponentPopup");
+			ImGui::PopStyleColor(3);
+			ImGui::Separator();
 			if (ImGui::BeginPopup("AddComponentPopup"))
 			{
 				ImGui::MenuItem("Transform (required)", nullptr, true, false);
@@ -107,8 +114,9 @@ namespace Editor
 
 			if (sprite)
 			{
+				ImGui::TextUnformatted("Sprite Component");
 				bool spriteEnabled = sprite->IsEnabled();
-				if (ImGui::Checkbox("Sprite Enabled", &spriteEnabled))
+				if (ImGui::Checkbox("Enabled##Sprite", &spriteEnabled))
 					sprite->SetEnabled(spriteEnabled);
 				ImGui::TextWrapped("Texture: %s",
 					sprite->GetTexturePath().empty() ? "(none)" : sprite->GetTexturePath().c_str());
@@ -129,12 +137,15 @@ namespace Editor
 				ImGui::SameLine();
 				if (ImGui::Button("Remove Sprite"))
 					object->RemoveComponent<KE::SpriteComponent>();
+				if (script)
+					ImGui::Separator();
 			}
 
 			if (script)
 			{
+				ImGui::TextUnformatted("Script Component");
 				bool scriptEnabled = script->IsEnabled();
-				if (ImGui::Checkbox("Script Enabled", &scriptEnabled))
+				if (ImGui::Checkbox("Enabled##Script", &scriptEnabled))
 					script->SetEnabled(scriptEnabled);
 				ImGui::TextWrapped("Script: %s",
 					script->GetScriptPath().empty() ? "(none)" : script->GetScriptPath().c_str());
@@ -160,6 +171,39 @@ namespace Editor
 		}
 
 	private:
+		static bool RenderVector3Input(const char* label, glm::vec3& value)
+		{
+			ImGui::TextUnformatted(label);
+			ImGui::PushID(label);
+			ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, 0.0f));
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+			if (!ImGui::BeginTable("Axes", 3, ImGuiTableFlags_SizingStretchSame |
+				ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoPadInnerX))
+			{
+				ImGui::PopStyleVar(2);
+				ImGui::PopID();
+				return false;
+			}
+
+			static const char* axisLabels[] = { "X", "Y", "Z" };
+			bool changed = false;
+			for (int axis = 0; axis < 3; ++axis)
+			{
+				ImGui::TableNextColumn();
+				ImGui::PushID(axis);
+				ImGui::TextUnformatted(axisLabels[axis]);
+				ImGui::SameLine(0.0f, 0.0f);
+				ImGui::SetNextItemWidth(-FLT_MIN);
+				changed |= ImGui::InputFloat("##Value", &value[axis], 0.0f, 0.0f, "%.3f");
+				ImGui::PopID();
+			}
+
+			ImGui::EndTable();
+			ImGui::PopStyleVar(2);
+			ImGui::PopID();
+			return changed;
+		}
+
 		static bool IsSupportedTexture(const std::filesystem::path& path)
 		{
 			std::string extension = path.extension().string();

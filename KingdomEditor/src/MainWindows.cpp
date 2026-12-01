@@ -4,6 +4,7 @@
 #include <KingdomEditor/ImWindows/ProjectConfigWindow.h>
 #include <KingdomEditor/ImWindows/LogsWindow.h>
 #include <KingdomEditor/ImWindows/GameObjectsWindow.h>
+#include <KingdomEditor/ImWindows/GameWindow.h>
 #include <KingdomEditor/ImWindows/DetailsPanelWindow.h>
 #include <KingdomEditor/ImWindows/ContentBrowserWindow.h>
 #include <KingdomEditor/ImWindows/ConsoleWindow.h>
@@ -19,6 +20,7 @@ namespace Editor
 	ProjectConfigWindow projectConfigWindow;
 	LogsWindow logsWindow;
 	GameObjectsWindow gameObjectsWindow;
+	GameWindow gameWindow;
 	DetailsPanelWindow detailsPanelWindow;
 	ContentBrowserWindow contentBrowserWindow;
 	ConsoleWindow consoleWindow;

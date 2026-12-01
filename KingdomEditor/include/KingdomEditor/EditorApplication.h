@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace Editor
 {
@@ -27,6 +29,7 @@ namespace Editor
 
 	private:
 		void RenderExecutionToolbar();
+		void UpdateRuntimeEditorMode();
 
 		bool closeAfterSave;
 		std::filesystem::path sceneProjectPath;
@@ -35,6 +38,8 @@ namespace Editor
 		KE::Sprite playIcon;
 		KE::Sprite stopIcon;
 		std::uint64_t toolbarIconContextGeneration = 0;
+		bool runtimeEditorModeActive = false;
+		std::vector<std::pair<std::string, bool>> runtimePanelVisibilitySnapshot;
 
 	};
 }

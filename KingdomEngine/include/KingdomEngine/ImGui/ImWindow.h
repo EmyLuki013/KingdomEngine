@@ -40,6 +40,7 @@ namespace KE
 		virtual ~ImWindow();
 
 		void Render();
+		void SetNextDockID(ImGuiID dockID) { nextDockID = dockID; }
 
         virtual void OnReady() = 0;
 		virtual void OnRender() = 0;
@@ -49,6 +50,7 @@ namespace KE
 
 	private:
         bool focusRequested;
+		ImGuiID nextDockID;
 
 	};
 }

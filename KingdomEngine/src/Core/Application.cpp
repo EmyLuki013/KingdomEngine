@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <glm/gtc/matrix_transform.hpp>
+#include <SDL/SDL.h>
 
 namespace KE
 {
@@ -14,6 +15,10 @@ namespace KE
 		: imguiManager(ImGuiManager::Get())
 	{
 		instance = this;
+		SDL_version sdlVersion;
+		SDL_GetVersion(&sdlVersion);
+		LOG_INFO("SDL version: " + std::to_string(sdlVersion.major) + "." +
+			std::to_string(sdlVersion.minor) + "." + std::to_string(sdlVersion.patch));
 	    LOG_INFO(isGameApplication);
 		isRunning = true;
 		Application::isGameApplication = isGameApplication;

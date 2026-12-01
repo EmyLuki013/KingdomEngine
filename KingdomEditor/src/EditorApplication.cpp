@@ -7,6 +7,7 @@
 #include "KingdomEditor/Utils/SceneEditorContext.h"
 #include "KingdomEditor/Utils/SceneFileUtils.h"
 #include "KingdomEditor/Project/ProjectBuild.h"
+#include <KingdomEngine/ImGui/ImWindowManager.h>
 
 namespace Editor
 {
@@ -233,6 +234,72 @@ namespace Editor
 
             SET_IM_WINDOW_VISIBLE("BuildProgressBar", false);
         }
+
+        UpdateRuntimeEditorMode();
+    }
+
+    void EditorApplication::UpdateRuntimeEditorMode()
+    {
+        KE::ImWindowManager& windowManager = KE::ImWindowManager::Get();
+        const bool runtimeIsActive = IsRuntimeSceneRunning();
+        if (runtimeIsActive)
+        {
+            ImGuiWindow* viewportWindow = ImGui::FindWindowByName("Viewport");
+            ImGuiWindow* gameImGuiWindow = ImGui::FindWindowByName("Game");
+            KE::ImWindow* gameWindow = windowManager.GetWindow("Game");
+            if (viewportWindow && gameWindow &&
+                (!gameImGuiWindow || gameImGuiWindow->DockId != viewportWindow->DockId) &&
+                viewportWindow->DockId != 0)
+            {
+                gameWindow->SetNextDockID(viewportWindow->DockId);
+            }
+
+            const bool enteringRuntime = !runtimeEditorModeActive;
+            if (enteringRuntime)
+            {
+                runtimePanelVisibilitySnapshot.clear();
+                for (KE::ImWindow* window : windowManager.GetWindows())
+                {
+                    runtimePanelVisibilitySnapshot.emplace_back(
+                        window->properties.name, window->properties.isVisible);
+                }
+                runtimeEditorModeActive = true;
+            }
+
+            for (KE::ImWindow* window : windowManager.GetWindows())
+                windowManager.SetWindowVisible(window->properties.name, window->properties.name == "Game");
+
+            if (enteringRuntime)
+                windowManager.FocusWindow("Game");
+
+            const Project* project = ProjectManager::Get().GetLoadedProject();
+            if (project)
+            {
+                const int width = project->properties.windowProperties.width;
+                const int height = project->properties.windowProperties.height;
+                if (width > 0 && height > 0)
+                    KE::Renderer::GetFramebuffer().Resize(width, height);
+            }
+            return;
+        }
+
+        if (!runtimeEditorModeActive)
+            return;
+
+        for (const auto& windowVisibility : runtimePanelVisibilitySnapshot)
+            windowManager.SetWindowVisible(windowVisibility.first, windowVisibility.second);
+        runtimePanelVisibilitySnapshot.clear();
+        runtimeEditorModeActive = false;
+
+        SDL_Window* window = GetWindow().Get();
+        if (window)
+        {
+            int drawableWidth = 0;
+            int drawableHeight = 0;
+            SDL_GL_GetDrawableSize(window, &drawableWidth, &drawableHeight);
+            if (drawableWidth > 0 && drawableHeight > 0)
+                KE::Renderer::GetFramebuffer().Resize(drawableWidth, drawableHeight);
+        }
     }
 
     void EditorApplication::OnEvent(KE::EventType evType)
@@ -258,6 +325,22 @@ namespace Editor
 
         ImGuiIO& io = ImGui::GetIO();
         Project* project = ProjectManager::Get().GetLoadedProject();
+        if (!io.WantTextInput && !io.KeyCtrl && !io.KeyAlt &&
+            ImGui::IsKeyPressed(ImGuiKey_F5, false))
+        {
+            ProjectManager& projectManager = ProjectManager::Get();
+            KE::Application* application = KE::Application::GetInstance();
+            if (io.KeyShift)
+            {
+                if (application && application->IsRuntimeSceneRunning())
+                    projectManager.StopProject();
+            }
+            else if (!application || !application->IsRuntimeSceneRunning())
+            {
+                projectManager.RunProject();
+            }
+        }
+
         if (project && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false))
         {
             std::string sceneError;

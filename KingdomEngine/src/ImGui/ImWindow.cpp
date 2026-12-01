@@ -5,6 +5,7 @@ namespace KE
 {
 	ImWindow::ImWindow(const std::string& name, float xPos, float yPos, float xSize, float ySize, bool visible, bool isFocus, DockSide dockSide)
 		: focusRequested(false)
+		, nextDockID(0)
 	{
 		properties.position = ImVec2(xPos, yPos);
 		properties.size = ImVec2(xSize, ySize);
@@ -39,6 +40,12 @@ namespace KE
             {
                 ImGui::SetNextWindowFocus();
             }
+
+			if (nextDockID != 0)
+			{
+				ImGui::SetNextWindowDockID(nextDockID, ImGuiCond_Always);
+				nextDockID = 0;
+			}
 
             ImGui::Begin(properties.name.c_str(), &properties.isVisible, properties.flags);
 			focusRequested = false;
