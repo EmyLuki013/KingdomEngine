@@ -36,6 +36,7 @@
     ],
     "libs": [
         "SDL2",
+        "SDL2_ttf",
         "lua55",
         "DearImGui",
         "opengl32",

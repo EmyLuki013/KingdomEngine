@@ -18,6 +18,7 @@ namespace KE
 		bool LoadScene(const std::filesystem::path& path, std::string& error);
 		bool SaveScene(const std::filesystem::path& path, std::string& error);
 		bool SaveActiveScene(std::string& error);
+		void ClearActiveScene();
 		void RelocateActiveScenePath(const std::filesystem::path& oldPath,
 			const std::filesystem::path& newPath);
 

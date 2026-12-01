@@ -59,6 +59,12 @@ namespace KE
 		return SaveScene(activeScenePath, error);
 	}
 
+	void SceneManager::ClearActiveScene()
+	{
+		activeScene.reset();
+		activeScenePath.clear();
+	}
+
 	void SceneManager::RelocateActiveScenePath(const std::filesystem::path& oldPath,
 		const std::filesystem::path& newPath)
 	{

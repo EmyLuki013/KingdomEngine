@@ -1,6 +1,6 @@
 # Componentes
 
-Os componentes adicionam comportamento a um [`GameObject`](../KingdomEngine/include/KingdomEngine/Scene/GameObject.h). No momento, a engine possui `Transform`, `Sprite` e `Script`.
+Os componentes adicionam comportamento a um [`GameObject`](../KingdomEngine/include/KingdomEngine/Scene/GameObject.h). No momento, a engine possui `Transform`, `Sprite`, `Label` e `Script`.
 
 ## Regras gerais
 
@@ -8,7 +8,7 @@ Os componentes adicionam comportamento a um [`GameObject`](../KingdomEngine/incl
 - `GameObject::AddComponent<T>()` devolve o componente existente se já houver um daquele tipo; não cria duplicatas.
 - Componentes com `Enabled` desligado não recebem `Update`, `PrepareRender` nem `Render`.
 - Desativar o GameObject também interrompe a atualização e renderização dos filhos.
-- `Transform`, `Sprite` e `Script` são os tipos serializados no arquivo de cena atual.
+- `Transform`, `Sprite`, `Label` e `Script` são os tipos serializados no arquivo de cena atual.
 
 ## Transform
 
@@ -34,6 +34,18 @@ No editor, os valores são alterados no painel Properties. Em C++, as propriedad
 - Uma imagem vazia ou que ainda não pode ser carregada não produz desenho.
 
 No editor, adicione o componente pelo menu **Add Component** e escolha a textura em **Select Texture**.
+
+## Label
+
+[`LabelComponent`](../KingdomEngine/include/KingdomEngine/Scene/LabelComponent.h) renderiza texto UTF-8 como uma textura usando SDL_ttf.
+
+- `SetText(text)` define o conteúdo.
+- `SetFontPath(path)` escolhe um arquivo TTF; um caminho relativo usa o asset root da cena. Se estiver vazio, a engine usa `Roboto-Regular.ttf` dos recursos distribuídos com ela.
+- `SetFontSize(size)` define o tamanho de rasterização entre 1 e 512.
+- `SetColor(color)` define a cor RGBA normalizada entre 0 e 1.
+- A posição, rotação e escala do texto vêm do `Transform` do GameObject; o texto é centralizado na origem do objeto.
+
+No editor, adicione **Label** pelo menu **Add Component** e edite texto, fonte, tamanho e cor no painel Properties.
 
 ## Lua Script
 

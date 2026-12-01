@@ -55,6 +55,7 @@ namespace KE
 		static Application* instance;
 		bool isRunning;
 		bool isGameApplication;
+		bool ttfInitialized;
 		ApplicationEvent appEvent;
 		Window window;
 		ImGuiManager& imguiManager;

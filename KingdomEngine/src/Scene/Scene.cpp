@@ -1,4 +1,5 @@
 #include "KingdomEngine/Scene/Scene.h"
+#include "KingdomEngine/Scene/LabelComponent.h"
 #include "KingdomEngine/Scene/ScriptComponent.h"
 #include "KingdomEngine/Scene/SpriteComponent.h"
 
@@ -19,8 +20,10 @@ namespace KE
 	namespace
 	{
 		constexpr const char* SceneFormat = "KingdomEngineScene";
-		constexpr unsigned SceneFormatVersion = 3;
-		constexpr unsigned PreviousSceneFormatVersion = 2;
+		constexpr unsigned SceneFormatVersion = 4;
+		constexpr unsigned ComponentSceneFormatVersion = 2;
+		constexpr unsigned ScriptSceneFormatVersion = 3;
+		constexpr unsigned LabelSceneFormatVersion = 4;
 		constexpr unsigned LegacySceneFormatVersion = 1;
 		constexpr unsigned MaxHierarchyDepth = 256;
 
@@ -32,6 +35,18 @@ namespace KE
 			writer.Double(value.x);
 			writer.Double(value.y);
 			writer.Double(value.z);
+			writer.EndArray();
+		}
+
+		template<typename Writer>
+		void WriteVector4(Writer& writer, const char* name, const glm::vec4& value)
+		{
+			writer.Key(name);
+			writer.StartArray();
+			writer.Double(value.x);
+			writer.Double(value.y);
+			writer.Double(value.z);
+			writer.Double(value.w);
 			writer.EndArray();
 		}
 
@@ -86,6 +101,24 @@ namespace KE
 						static_cast<rapidjson::SizeType>(script->GetScriptPath().size()));
 					writer.EndObject();
 				}
+				else if (const LabelComponent* label = dynamic_cast<const LabelComponent*>(component.get()))
+				{
+					writer.StartObject();
+					writer.Key("type");
+					writer.String("Label");
+					writer.Key("enabled");
+					writer.Bool(label->IsEnabled());
+					writer.Key("text");
+					writer.String(label->GetText().c_str(),
+						static_cast<rapidjson::SizeType>(label->GetText().size()));
+					writer.Key("fontPath");
+					writer.String(label->GetFontPath().c_str(),
+						static_cast<rapidjson::SizeType>(label->GetFontPath().size()));
+					writer.Key("fontSize");
+					writer.Int(label->GetFontSize());
+					WriteVector4(writer, "color", label->GetColor());
+					writer.EndObject();
+				}
 			}
 			writer.EndArray();
 
@@ -123,6 +156,36 @@ namespace KE
 			}
 
 			output = glm::vec3(values[0], values[1], values[2]);
+			return true;
+		}
+
+		bool ReadColor(const rapidjson::Value& object, const char* key, glm::vec4& output, std::string& error)
+		{
+			if (!object.HasMember(key) || !object[key].IsArray() || object[key].Size() != 4)
+			{
+				error = std::string("Expected a 4-number array for component ") + key;
+				return false;
+			}
+
+			float values[4];
+			for (rapidjson::SizeType i = 0; i < 4; ++i)
+			{
+				if (!object[key][i].IsNumber())
+				{
+					error = std::string("Component color value is not numeric: ") + key;
+					return false;
+				}
+				const double value = object[key][i].GetDouble();
+				values[i] = static_cast<float>(value);
+				if (!std::isfinite(value) || !std::isfinite(values[i]) ||
+					values[i] < 0.0f || values[i] > 1.0f)
+				{
+					error = std::string("Component color value is outside the [0, 1] range: ") + key;
+					return false;
+				}
+			}
+
+			output = glm::vec4(values[0], values[1], values[2], values[3]);
 			return true;
 		}
 	}
@@ -314,9 +377,7 @@ namespace KE
 		}
 
 		const unsigned formatVersion = document["version"].GetUint();
-		if (formatVersion != LegacySceneFormatVersion &&
-			formatVersion != PreviousSceneFormatVersion &&
-			formatVersion != SceneFormatVersion)
+		if (formatVersion < LegacySceneFormatVersion || formatVersion > SceneFormatVersion)
 		{
 			error = "Scene has missing, invalid, or unsupported metadata";
 			return nullptr;
@@ -338,7 +399,7 @@ namespace KE
 				!source.HasMember("active") || !source["active"].IsBool() ||
 				(formatVersion == LegacySceneFormatVersion &&
 					(!source.HasMember("transform") || !source["transform"].IsObject())) ||
-				(formatVersion >= PreviousSceneFormatVersion &&
+				(formatVersion >= ComponentSceneFormatVersion &&
 					(!source.HasMember("components") || !source["components"].IsArray())) ||
 				!source.HasMember("children") || !source["children"].IsArray())
 			{
@@ -370,6 +431,7 @@ namespace KE
 				bool hasTransform = false;
 				bool hasSprite = false;
 				bool hasScript = false;
+				bool hasLabel = false;
 				for (const auto& component : source["components"].GetArray())
 				{
 					if (!component.IsObject() ||
@@ -413,7 +475,7 @@ namespace KE
 							component["texturePath"].GetStringLength()));
 						sprite->SetEnabled(component["enabled"].GetBool());
 					}
-					else if (type == "Script" && formatVersion == SceneFormatVersion)
+					else if (type == "Script" && formatVersion >= ScriptSceneFormatVersion)
 					{
 						if (hasScript || !component.HasMember("scriptPath") ||
 							!component["scriptPath"].IsString())
@@ -428,6 +490,32 @@ namespace KE
 							component["scriptPath"].GetString(),
 							component["scriptPath"].GetStringLength()));
 						script->SetEnabled(component["enabled"].GetBool());
+					}
+					else if (type == "Label" && formatVersion >= LabelSceneFormatVersion)
+					{
+						if (hasLabel ||
+							!component.HasMember("text") || !component["text"].IsString() ||
+							!component.HasMember("fontPath") || !component["fontPath"].IsString() ||
+							!component.HasMember("fontSize") || !component["fontSize"].IsInt() ||
+							component["fontSize"].GetInt() < 1 || component["fontSize"].GetInt() > 512)
+						{
+							error = "Scene Label component has missing or invalid fields";
+							return false;
+						}
+
+						glm::vec4 labelColor;
+						if (!ReadColor(component, "color", labelColor, error))
+							return false;
+						hasLabel = true;
+
+						LabelComponent* label = object->AddComponent<LabelComponent>();
+						label->SetText(std::string(
+							component["text"].GetString(), component["text"].GetStringLength()));
+						label->SetFontPath(std::string(
+							component["fontPath"].GetString(), component["fontPath"].GetStringLength()));
+						label->SetFontSize(component["fontSize"].GetInt());
+						label->SetColor(labelColor);
+						label->SetEnabled(component["enabled"].GetBool());
 					}
 					else
 					{

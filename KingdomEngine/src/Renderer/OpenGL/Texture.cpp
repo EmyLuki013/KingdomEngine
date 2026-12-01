@@ -97,6 +97,68 @@ namespace KE
 		return textureObjectValid;
 	}
 
+	bool Texture::LoadTextureFromRGBA(const unsigned char* pixels, int widthImg, int heightImg, GLenum slot)
+	{
+		if (!pixels || widthImg <= 0 || heightImg <= 0)
+		{
+			LOG_ERROR("Cannot create a texture from invalid RGBA pixel data");
+			return false;
+		}
+		if (!Renderer::GetContext())
+		{
+			LOG_ERROR("Cannot upload RGBA pixels without an active OpenGL context");
+			return false;
+		}
+
+		GLint activeTextureBefore = 0;
+		GLint textureBindingBefore = 0;
+		glGetIntegerv(GL_ACTIVE_TEXTURE, &activeTextureBefore);
+		glActiveTexture(GL_TEXTURE0 + slot);
+		glGetIntegerv(GL_TEXTURE_BINDING_2D, &textureBindingBefore);
+		glActiveTexture(static_cast<GLenum>(activeTextureBefore));
+
+		const GLuint previousTextureID = ID;
+		const bool previousTextureWasDeleted = ID != 0 &&
+			contextGeneration == Renderer::GetContextGeneration() && Renderer::GetContext();
+		if (previousTextureWasDeleted)
+			glDeleteTextures(1, &ID);
+		glGenTextures(1, &ID);
+		if (ID == 0)
+		{
+			LOG_ERROR("OpenGL did not create a texture object for RGBA pixel data");
+			return false;
+		}
+
+		contextGeneration = Renderer::GetContextGeneration();
+		unit = slot;
+		format = GL_RGBA;
+		width = widthImg;
+		height = heightImg;
+
+		glActiveTexture(GL_TEXTURE0 + slot);
+		glBindTexture(GL_TEXTURE_2D, ID);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, widthImg, heightImg, 0,
+			GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+
+		const GLuint bindingToRestore = previousTextureWasDeleted &&
+			textureBindingBefore == static_cast<GLint>(previousTextureID)
+			? 0
+			: static_cast<GLuint>(textureBindingBefore);
+		glBindTexture(GL_TEXTURE_2D, bindingToRestore);
+		glActiveTexture(static_cast<GLenum>(activeTextureBefore));
+
+		if (glIsTexture(ID) != GL_TRUE)
+		{
+			LOG_ERROR("OpenGL texture creation failed for RGBA pixel data");
+			return false;
+		}
+		return true;
+	}
+
 	void Texture::TextureUnit(Shader& shader, const std::string& uniform, GLuint unit)
 	{
 		GLuint textureUniform = glGetUniformLocation(shader.GetID(), uniform.c_str());

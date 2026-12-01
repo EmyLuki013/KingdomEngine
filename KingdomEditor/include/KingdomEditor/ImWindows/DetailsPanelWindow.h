@@ -4,6 +4,7 @@
 #include <KingdomEngine/Core/Application.h>
 #include <KingdomEngine/ImGui/ImWindow.h>
 #include <KingdomEngine/Scene/Scene.h>
+#include <KingdomEngine/Scene/LabelComponent.h>
 #include <KingdomEngine/Scene/ScriptComponent.h>
 #include <KingdomEngine/Scene/SpriteComponent.h>
 
@@ -47,6 +48,10 @@ namespace Editor
 			static KE::ObjectId editingObjectId = 0;
 			static const KE::Scene* editingScene = nullptr;
 			static char nameBuffer[256] = "";
+			static KE::ObjectId labelEditingObjectId = 0;
+			static const KE::Scene* labelEditingScene = nullptr;
+			static char labelTextBuffer[1024] = "";
+			static char labelFontPathBuffer[512] = "";
 			static std::filesystem::path texturePickerRoot;
 			static std::filesystem::path texturePickerDirectory;
 			static bool refreshTexturePicker = false;
@@ -95,6 +100,7 @@ namespace Editor
 			ImGui::Separator();
 			KE::SpriteComponent* sprite = object->GetComponent<KE::SpriteComponent>();
 			KE::ScriptComponent* script = object->GetComponent<KE::ScriptComponent>();
+			KE::LabelComponent* label = object->GetComponent<KE::LabelComponent>();
 			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.42f, 0.72f, 1.0f));
 			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.20f, 0.50f, 0.82f, 1.0f));
 			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.35f, 0.64f, 1.0f));
@@ -109,6 +115,8 @@ namespace Editor
 					sprite = object->AddComponent<KE::SpriteComponent>();
 				if (ImGui::MenuItem("Lua Script", nullptr, false, script == nullptr))
 					script = object->AddComponent<KE::ScriptComponent>();
+				if (ImGui::MenuItem("Label", nullptr, false, label == nullptr))
+					label = object->AddComponent<KE::LabelComponent>();
 				ImGui::EndPopup();
 			}
 
@@ -167,6 +175,45 @@ namespace Editor
 				if (ImGui::Button("Remove Script"))
 					object->RemoveComponent<KE::ScriptComponent>();
 				ImGui::TextDisabled("Scripts run only while the project is playing");
+			}
+
+			if (label)
+			{
+				if (sprite || script)
+					ImGui::Separator();
+				if (labelEditingScene != scene || labelEditingObjectId != object->GetId())
+				{
+					labelEditingScene = scene;
+					labelEditingObjectId = object->GetId();
+					std::strncpy(labelTextBuffer, label->GetText().c_str(), sizeof(labelTextBuffer) - 1);
+					labelTextBuffer[sizeof(labelTextBuffer) - 1] = '\0';
+					std::strncpy(labelFontPathBuffer, label->GetFontPath().c_str(),
+						sizeof(labelFontPathBuffer) - 1);
+					labelFontPathBuffer[sizeof(labelFontPathBuffer) - 1] = '\0';
+				}
+
+				ImGui::TextUnformatted("Label Component");
+				bool labelEnabled = label->IsEnabled();
+				if (ImGui::Checkbox("Enabled##Label", &labelEnabled))
+					label->SetEnabled(labelEnabled);
+				if (ImGui::InputTextMultiline("Text##Label", labelTextBuffer, sizeof(labelTextBuffer),
+					ImVec2(-FLT_MIN, 60.0f)))
+					label->SetText(labelTextBuffer);
+				if (ImGui::InputText("Font Path##Label", labelFontPathBuffer, sizeof(labelFontPathBuffer)))
+					label->SetFontPath(labelFontPathBuffer);
+				int labelFontSize = label->GetFontSize();
+				if (ImGui::DragInt("Font Size##Label", &labelFontSize, 1.0f, 1, 512))
+					label->SetFontSize(labelFontSize);
+				glm::vec4 labelColor = label->GetColor();
+				if (ImGui::ColorEdit4("Color##Label", &labelColor.x))
+					label->SetColor(labelColor);
+				if (ImGui::Button("Remove Label"))
+					object->RemoveComponent<KE::LabelComponent>();
+			}
+			else
+			{
+				labelEditingObjectId = 0;
+				labelEditingScene = nullptr;
 			}
 		}
 

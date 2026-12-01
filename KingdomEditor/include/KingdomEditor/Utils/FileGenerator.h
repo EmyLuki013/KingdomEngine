@@ -4,6 +4,9 @@
 #include <KingdomEngine/Core/Core.h>
 #include <KingdomEngine/Core/Log.h>
 
+#include <SDL/SDL.h>
+
+#include <algorithm>
 #include <filesystem>
 #include <sstream>
 #include <string>
@@ -61,9 +64,20 @@ namespace Editor
                 return "";
             }
 
-            const fs::path thirdPartyDirectory(KE::Core::THIRDPARTY_DIR);
+            char* executableBasePath = SDL_GetBasePath();
+            if (!executableBasePath)
+            {
+                LOG_ERROR("Could not determine the engine executable path: " + std::string(SDL_GetError()));
+                return "";
+            }
+
+            const fs::path executableDirectory(executableBasePath);
+            SDL_free(executableBasePath);
+            const fs::path engineDirectory = (executableDirectory / "..").lexically_normal();
+            const fs::path thirdPartyDirectory = engineDirectory / "ThirdParty";
+            const fs::path sdlLibraryDirectory = thirdPartyDirectory / "SDL2/lib";
             std::vector<std::string> includeDirectories = {
-                KE::Core::KE_INCLUDE_DIR,
+                (engineDirectory / "KingdomEngine/include").string(),
                 (thirdPartyDirectory / "spdlog/include").string(),
                 (thirdPartyDirectory / "ImGui/include").string(),
                 (thirdPartyDirectory / "GLEW/include").string(),
@@ -75,7 +89,7 @@ namespace Editor
                 (thirdPartyDirectory / "Lua/include").string()
             };
             std::vector<std::string> libraryDirectories = {
-                KE::Core::EXE_DIR,
+                executableDirectory.string(),
                 (thirdPartyDirectory / "SDL2/lib").string(),
                 (thirdPartyDirectory / "GLEW/lib").string(),
                 (thirdPartyDirectory / "Lua").string()
@@ -86,10 +100,16 @@ namespace Editor
                 directory = MakeProjectRelativePath(directory, projectDirectory);
 
             const std::vector<std::string> libraries = {
-                "KingdomEngine", "lua55", "DearImGui", "SDL2main", "SDL2", "opengl32", "gdi32",
+                "KingdomEngine", "lua55", "DearImGui", "SDL2main", "SDL2_ttf", "SDL2", "opengl32", "gdi32",
                 "winmm", "imm32", "version", "setupapi", "ole32", "oleaut32", "shell32",
                 "dinput8", "dxguid", "user32", "kernel32", "advapi32"
             };
+            const std::string sdl2DllPath = MakeProjectRelativePath(
+                (sdlLibraryDirectory / "SDL2.dll").string(), projectDirectory);
+            const std::string sdl2TtfDllPath = MakeProjectRelativePath(
+                (sdlLibraryDirectory / "SDL2_ttf.dll").string(), projectDirectory);
+            const std::string defaultFontPath = MakeProjectRelativePath(
+                (engineDirectory / "resources/fonts/Roboto-Regular.ttf").string(), projectDirectory);
             const std::vector<std::string> defines = {
                 "GLM_ENABLE_EXPERIMENTAL", "SDL_MAIN_HANDLED", "WIN32", "_WIN32", "_WINDOWS",
                 "_CRT_SECURE_NO_WARNINGS", "_SILENCE_ALL_MS_EXT_DEPRECATION_WARNINGS",
@@ -115,7 +135,15 @@ namespace Editor
             const std::string executableName = EscapeJson(projectName);
             config << "    \"postBuildCommands\": [\n"
                    << "        \"copy /Y \\\"build\\\\distribution\\\\x64\\\\" << executableName
-                   << ".exe\\\" \\\"build\\\\" << executableName << ".exe\\\"\"\n"
+                   << ".exe\\\" \\\"build\\\\" << executableName << ".exe\\\"\",\n"
+                   << "        \"copy /Y \\\"" << EscapeJson(ToWindowsPath(sdl2DllPath))
+                   << "\\\" \\\"build\\\\SDL2.dll\\\"\",\n"
+                   << "        \"copy /Y \\\"" << EscapeJson(ToWindowsPath(sdl2TtfDllPath))
+                   << "\\\" \\\"build\\\\SDL2_ttf.dll\\\"\",\n"
+                   << "        \"if not exist \\\"build\\\\resources\\\\fonts\\\" mkdir "
+                   << "\\\"build\\\\resources\\\\fonts\\\"\",\n"
+                   << "        \"copy /Y \\\"" << EscapeJson(ToWindowsPath(defaultFontPath))
+                   << "\\\" \\\"build\\\\resources\\\\fonts\\\\Roboto-Regular.ttf\\\"\"\n"
                    << "    ]\n"
                    << "}\n";
             return config.str();
@@ -166,6 +194,12 @@ namespace Editor
             }
 
             return escaped;
+        }
+
+        static std::string ToWindowsPath(std::string path)
+        {
+            std::replace(path.begin(), path.end(), '/', '\\');
+            return path;
         }
 
     };

@@ -6,6 +6,7 @@
 #include <chrono>
 #include <glm/gtc/matrix_transform.hpp>
 #include <SDL/SDL.h>
+#include <SDL/SDL_ttf.h>
 
 namespace KE
 {
@@ -14,6 +15,7 @@ namespace KE
 	Application::Application(bool isGameApplication)
 		: imguiManager(ImGuiManager::Get())
 	{
+		ttfInitialized = false;
 		instance = this;
 		SDL_version sdlVersion;
 		SDL_GetVersion(&sdlVersion);
@@ -27,12 +29,28 @@ namespace KE
 		REGISTER_EVENT_LISTENER(&imguiEvent);
 		
 		Renderer::Init();
+		if (TTF_Init() == 0)
+		{
+			ttfInitialized = true;
+			const SDL_version* ttfVersion = TTF_Linked_Version();
+			if (ttfVersion)
+				LOG_INFO("SDL_ttf version: " + std::to_string(ttfVersion->major) + "." +
+					std::to_string(ttfVersion->minor) + "." + std::to_string(ttfVersion->patch));
+		}
+		else
+		{
+			LOG_ERROR("Failed to initialize SDL_ttf: " + std::string(TTF_GetError()));
+		}
 		CreateMainWindow();
 	}
 
 	Application::~Application()
 	{
+		StopRuntimeScene();
+		sceneManager.ClearActiveScene();
 		TextureManager::Clear();
+		if (ttfInitialized)
+			TTF_Quit();
 		if (instance == this)
 			instance = nullptr;
 	}
