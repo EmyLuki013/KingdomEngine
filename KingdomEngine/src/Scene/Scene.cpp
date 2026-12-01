@@ -22,7 +22,7 @@ namespace KE
 	namespace
 	{
 		constexpr const char* SceneFormat = "KingdomEngineScene";
-		constexpr unsigned SceneFormatVersion = 10;
+		constexpr unsigned SceneFormatVersion = 11;
 		constexpr unsigned ComponentSceneFormatVersion = 2;
 		constexpr unsigned ScriptSceneFormatVersion = 3;
 		constexpr unsigned LabelSceneFormatVersion = 4;
@@ -33,6 +33,7 @@ namespace KE
 		constexpr unsigned SpriteSheetSceneFormatVersion = 8;
 		constexpr unsigned SpriteSheetStartFrameSceneFormatVersion = 9;
 		constexpr unsigned SpriteFlipSceneFormatVersion = 10;
+		constexpr unsigned AudioStreamPlaybackModeSceneFormatVersion = 11;
 		constexpr unsigned LegacySceneFormatVersion = 1;
 		constexpr unsigned MaxHierarchyDepth = 256;
 
@@ -157,6 +158,9 @@ namespace KE
 					writer.Key("audioPath");
 					writer.String(audioStream->GetAudioPath().c_str(),
 						static_cast<rapidjson::SizeType>(audioStream->GetAudioPath().size()));
+					writer.Key("playbackMode");
+					writer.String(audioStream->GetPlaybackMode() ==
+						AudioPlaybackMode::SoundEffect ? "SoundEffect" : "Music");
 					writer.Key("looping");
 					writer.Bool(audioStream->IsLooping());
 					writer.Key("autoPlay");
@@ -380,6 +384,7 @@ namespace KE
 				{
 					AudioStreamComponent* targetAudio =
 						clone->AddComponent<AudioStreamComponent>();
+					targetAudio->SetPlaybackMode(sourceAudio->GetPlaybackMode());
 					targetAudio->SetAudioPath(sourceAudio->GetAudioPath());
 					targetAudio->SetLooping(sourceAudio->IsLooping());
 					targetAudio->SetAutoPlay(sourceAudio->IsAutoPlay());
@@ -812,12 +817,24 @@ namespace KE
 					}
 					else if (type == "AudioStream" && formatVersion >= AudioStreamSceneFormatVersion)
 					{
+						bool hasPlaybackMode = false;
+						if (component.HasMember("playbackMode") &&
+							component["playbackMode"].IsString())
+						{
+							const std::string playbackMode(
+								component["playbackMode"].GetString(),
+								component["playbackMode"].GetStringLength());
+							hasPlaybackMode = playbackMode == "Music" ||
+								playbackMode == "SoundEffect";
+						}
 						if (hasAudioStream ||
 							!component.HasMember("audioPath") || !component["audioPath"].IsString() ||
 							!component.HasMember("looping") || !component["looping"].IsBool() ||
 							!component.HasMember("volume") || !component["volume"].IsNumber() ||
 							(formatVersion >= AudioStreamAutoPlaySceneFormatVersion &&
-								(!component.HasMember("autoPlay") || !component["autoPlay"].IsBool())))
+								(!component.HasMember("autoPlay") || !component["autoPlay"].IsBool())) ||
+							(formatVersion >= AudioStreamPlaybackModeSceneFormatVersion &&
+								!hasPlaybackMode))
 						{
 							error = "Scene AudioStream component has missing or invalid fields";
 							return false;
@@ -836,6 +853,13 @@ namespace KE
 						hasAudioStream = true;
 
 						AudioStreamComponent* audioStream = object->AddComponent<AudioStreamComponent>();
+						AudioPlaybackMode playbackMode = AudioPlaybackMode::Music;
+						if (formatVersion >= AudioStreamPlaybackModeSceneFormatVersion &&
+							std::string(
+								component["playbackMode"].GetString(),
+								component["playbackMode"].GetStringLength()) == "SoundEffect")
+							playbackMode = AudioPlaybackMode::SoundEffect;
+						audioStream->SetPlaybackMode(playbackMode);
 						audioStream->SetAudioPath(std::string(
 							component["audioPath"].GetString(), component["audioPath"].GetStringLength()));
 						audioStream->SetLooping(component["looping"].GetBool());

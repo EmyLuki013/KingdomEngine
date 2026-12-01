@@ -322,6 +322,20 @@ namespace Editor
 				bool audioEnabled = audioStream->IsEnabled();
 				if (ImGui::Checkbox("Enabled##AudioStream", &audioEnabled))
 					audioStream->SetEnabled(audioEnabled);
+				int playbackMode = audioStream->GetPlaybackMode() ==
+					KE::AudioPlaybackMode::SoundEffect ? 1 : 0;
+				const char* playbackModes[] = { "Music", "Sound Effect" };
+				if (ImGui::Combo("Playback Mode##AudioStream", &playbackMode,
+					playbackModes, IM_ARRAYSIZE(playbackModes)))
+				{
+					audioStream->SetPlaybackMode(playbackMode == 1
+						? KE::AudioPlaybackMode::SoundEffect
+						: KE::AudioPlaybackMode::Music);
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip(
+						"Music streams one track; Sound Effect plays through a mixer channel "
+						"and can overlap music and other effects");
 				ImGui::TextWrapped("Audio: %s",
 					audioStream->GetAudioPath().empty() ? "(none)" : audioStream->GetAudioPath().c_str());
 				if (ImGui::Button("Select Audio"))
@@ -339,7 +353,9 @@ namespace Editor
 				}
 				RenderFilePicker("Select Audio Stream", "AudioStreamPickerEntries",
 					"No supported audio files in this directory", audioPickerRoot, audioPickerDirectory,
-					refreshAudioPicker, audioStream->GetAudioPath(), IsSupportedAudio,
+					refreshAudioPicker, audioStream->GetAudioPath(),
+					audioStream->GetPlaybackMode() == KE::AudioPlaybackMode::Music
+						? IsSupportedAudio : IsSupportedSoundEffect,
 					[&audioStream](const std::string& path) { audioStream->SetAudioPath(path); });
 				bool looping = audioStream->IsLooping();
 				if (ImGui::Checkbox("Loop##AudioStream", &looping))
@@ -421,6 +437,19 @@ namespace Editor
 			});
 			return extension == ".wav" || extension == ".mp3" || extension == ".ogg" ||
 				extension == ".flac" || extension == ".mid" || extension == ".midi";
+		}
+
+		static bool IsSupportedSoundEffect(const std::filesystem::path& path)
+		{
+			if (!IsSupportedAudio(path))
+				return false;
+
+			std::string extension = path.extension().string();
+			std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char character)
+			{
+				return static_cast<char>(std::tolower(character));
+			});
+			return extension != ".mid" && extension != ".midi";
 		}
 
 		static void RenderScriptPicker(KE::ScriptComponent& script,

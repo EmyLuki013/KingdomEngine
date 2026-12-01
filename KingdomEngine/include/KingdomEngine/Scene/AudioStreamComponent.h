@@ -3,11 +3,19 @@
 #include "KingdomEngine/Scene/Component.h"
 
 #include <string>
+#include <vector>
 
+struct Mix_Chunk;
 struct Mix_Music;
 
 namespace KE
 {
+	enum class AudioPlaybackMode
+	{
+		Music,
+		SoundEffect
+	};
+
 	class AudioStreamComponent : public Component
 	{
 	public:
@@ -16,13 +24,15 @@ namespace KE
 
 		const std::string& GetAudioPath() const { return audioPath; }
 		void SetAudioPath(const std::string& value);
+		AudioPlaybackMode GetPlaybackMode() const { return playbackMode; }
+		void SetPlaybackMode(AudioPlaybackMode value);
 		bool IsAutoPlay() const { return autoPlay; }
 		void SetAutoPlay(bool value);
 		bool IsLooping() const { return looping; }
 		void SetLooping(bool value);
 		float GetVolume() const { return volume; }
 		void SetVolume(float value);
-		bool IsPlaying() const { return isPlaying; }
+		bool IsPlaying() const;
 
 		void SetEnabled(bool value) override;
 		void Update(float deltaTime) override;
@@ -32,11 +42,15 @@ namespace KE
 	private:
 		std::string ResolveAudioPath() const;
 		bool LoadMusic(const std::string& resolvedPath);
-		void ReleaseMusic();
+		bool LoadSoundEffect(const std::string& resolvedPath);
+		void ReleaseAudio();
 
 		std::string audioPath;
 		std::string resolvedAudioPath;
+		AudioPlaybackMode playbackMode;
 		Mix_Music* music;
+		Mix_Chunk* soundEffect;
+		std::vector<int> soundEffectChannels;
 		bool autoPlay;
 		bool looping;
 		bool startAttempted;

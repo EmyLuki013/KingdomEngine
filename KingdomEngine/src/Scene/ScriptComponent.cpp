@@ -627,6 +627,41 @@ namespace KE
 			return 0;
 		}
 
+		int LuaAudioGetPlaybackMode(lua_State* state)
+		{
+			AudioStreamComponent* audio = ResolveTypedComponent<AudioStreamComponent>(
+				state, CheckComponentHandle(state), LuaComponentKind::AudioStream);
+			lua_pushstring(state, audio->GetPlaybackMode() ==
+				AudioPlaybackMode::SoundEffect ? "SoundEffect" : "Music");
+			return 1;
+		}
+
+		int LuaAudioSetPlaybackMode(lua_State* state)
+		{
+			AudioStreamComponent* audio = ResolveTypedComponent<AudioStreamComponent>(
+				state, CheckComponentHandle(state), LuaComponentKind::AudioStream);
+			size_t length = 0;
+			const char* value = luaL_checklstring(state, 2, &length);
+			AudioPlaybackMode mode = AudioPlaybackMode::Music;
+			bool recognizedMode = true;
+			{
+				const std::string modeName(value, length);
+				if (modeName == "Music")
+					mode = AudioPlaybackMode::Music;
+				else if (modeName == "SoundEffect")
+					mode = AudioPlaybackMode::SoundEffect;
+				else
+					recognizedMode = false;
+			}
+			if (!recognizedMode)
+			{
+				luaL_argerror(state, 2, "expected AudioPlayback.Music or AudioPlayback.SoundEffect");
+				return 0;
+			}
+			audio->SetPlaybackMode(mode);
+			return 0;
+		}
+
 		int LuaAudioIsAutoPlay(lua_State* state)
 		{
 			AudioStreamComponent* audio = ResolveTypedComponent<AudioStreamComponent>(
@@ -746,6 +781,8 @@ namespace KE
 					{ "set_color", LuaLabelSetColor },
 					{ "get_audio_path", LuaAudioGetPath },
 					{ "set_audio_path", LuaAudioSetPath },
+					{ "get_playback_mode", LuaAudioGetPlaybackMode },
+					{ "set_playback_mode", LuaAudioSetPlaybackMode },
 					{ "is_auto_play", LuaAudioIsAutoPlay },
 					{ "set_auto_play", LuaAudioSetAutoPlay },
 					{ "is_looping", LuaAudioIsLooping },
@@ -771,6 +808,13 @@ namespace KE
 			lua_pushliteral(state, "AudioStream");
 			lua_setfield(state, -2, "AudioStream");
 			lua_setglobal(state, "Component");
+
+			lua_newtable(state);
+			lua_pushliteral(state, "Music");
+			lua_setfield(state, -2, "Music");
+			lua_pushliteral(state, "SoundEffect");
+			lua_setfield(state, -2, "SoundEffect");
+			lua_setglobal(state, "AudioPlayback");
 		}
 
 		bool QueryInputState(lua_State* state, bool (*query)(SDL_Scancode))

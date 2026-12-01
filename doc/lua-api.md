@@ -55,7 +55,17 @@ Métodos específicos:
 | `Transform` | `get_position()` / `set_position(x, y, z)`, `get_rotation()` / `set_rotation(x, y, z)`, `get_scale()` / `set_scale(x, y, z)`. Os getters retornam três números. |
 | `Sprite` | `get_texture_path()` / `set_texture_path(path)`, `get_pixels_per_unit()` / `set_pixels_per_unit(value)`, `is_flip_x()` / `set_flip_x(value)`, `is_flip_y()` / `set_flip_y(value)`, `is_sprite_sheet_enabled()` / `set_sprite_sheet_enabled(value)`, além de `get_*` / `set_*` para `sprite_sheet_frame_count`, `sprite_sheet_start_frame`, `sprite_sheet_frame_width`, `sprite_sheet_frame_height` e `sprite_sheet_frames_per_second`. |
 | `Label` | `get_text()` / `set_text(text)`, `get_font_path()` / `set_font_path(path)`, `get_font_size()` / `set_font_size(size)`, `get_color()` / `set_color(r, g, b, a)`. A cor usa canais de 0 a 1; `get_color()` retorna quatro números. |
-| `AudioStream` | `get_audio_path()` / `set_audio_path(path)`, `is_auto_play()` / `set_auto_play(value)`, `is_looping()` / `set_looping(value)`, `get_volume()` / `set_volume(value)` (0 a 100), `is_playing()`, `play()` e `stop()`. `play()` retorna se a reprodução foi iniciada. |
+| `AudioStream` | `get_audio_path()` / `set_audio_path(path)`, `get_playback_mode()` / `set_playback_mode(mode)`, `is_auto_play()` / `set_auto_play(value)`, `is_looping()` / `set_looping(value)`, `get_volume()` / `set_volume(value)` (0 a 100), `is_playing()`, `play()` e `stop()`. `play()` retorna se a reprodução foi iniciada. |
+
+`AudioPlayback.Music` seleciona música transmitida e `AudioPlayback.SoundEffect` seleciona efeitos em canais simultâneos. Por exemplo:
+
+```lua
+local audio = self:get_component(Component.AudioStream)
+if audio then
+    audio:set_playback_mode(AudioPlayback.SoundEffect)
+    audio:play()
+end
+```
 
 Exemplo: alterar um Sprite em runtime e consultar seu Transform:
 

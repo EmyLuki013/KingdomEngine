@@ -54,13 +54,16 @@ No editor, adicione **Label** pelo menu **Add Component** e edite texto, fonte, 
 
 [`AudioStreamComponent`](../KingdomEngine/include/KingdomEngine/Scene/AudioStreamComponent.h) reproduz um arquivo de áudio durante a execução usando SDL_mixer.
 
+- **Playback Mode** define o tipo de reprodução: **Music** transmite uma faixa de música e mantém o comportamento anterior; **Sound Effect** carrega o áudio como efeito e reproduz em canais SDL_mixer.
+- A música usa o canal dedicado do SDL_mixer; efeitos usam até 32 canais independentes. Assim, trilha sonora e efeitos podem tocar simultaneamente, e vários efeitos podem se sobrepor. Se todos os canais de efeitos estiverem ocupados, a tentativa de reprodução falha e é registrada no log.
+- Use **Music** para faixas longas e arquivos MIDI; **Sound Effect** para efeitos curtos. Os formatos aceitos dependem dos codecs disponíveis no SDL_mixer.
 - `SetAudioPath(path)` escolhe o arquivo; caminhos relativos usam o asset root da cena.
 - Com **Auto Play** ligado (padrão), o áudio começa quando a cena entra em execução; desligue a opção para iniciar manualmente com `Play()`.
-- O loop fica ligado por padrão e pode ser alterado com `SetLooping`.
+- O loop fica ligado por padrão (para **Sound Effect**, normalmente desligue **Loop**) e pode ser alterado com `SetLooping`.
 - `SetVolume(volume)` usa porcentagem, de 0 a 100.
-- O SDL_mixer disponibiliza um único canal de música: iniciar outro `AudioStream` substitui o que estiver tocando. Desabilitar ou remover o componente interrompe sua reprodução.
+- Apenas uma faixa **Music** pode tocar por vez; iniciar outra substitui a faixa anterior. Cada efeito pode iniciar várias reproduções sobrepostas. Desabilitar ou remover o componente interrompe suas reproduções.
 
-No editor, selecione **AudioStream** pelo menu **Add Component** e escolha o arquivo em **Select Audio**. O seletor inclui WAV, MP3, OGG, FLAC e MIDI, formatos disponíveis na distribuição SDL_mixer incluída no projeto.
+No editor, selecione **AudioStream** pelo menu **Add Component**, escolha o modo em **Playback Mode** e o arquivo em **Select Audio**. O seletor inclui WAV, MP3, OGG, FLAC e MIDI; MIDI exige o modo **Music**.
 
 ## Lua Script
 
