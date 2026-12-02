@@ -7,6 +7,7 @@
 
 #include "KingdomEditor/Project/ProjectManager.h"
 #include "KingdomEditor/Utils/Globals.h"
+#include "KingdomEditor/Utils/LuaEngineApi.h"
 
 #include <filesystem>
 
@@ -21,10 +22,23 @@ namespace Editor
 			fileIsLoaded = false;
 			fileModified = false;
 			cppFile = "";
+			editor.SetShowWhitespaces(false);
 		}
 
 		void OnReady() override
 		{
+			// API Lua da engine (autocomplete, hover, signature help, diagnosticos).
+			// A biblioteca padrao do Lua 5.5 ja vem registrada no ApiDatabase::Global().
+			static bool luaApiRegistered = false;
+			if (!luaApiRegistered)
+			{
+				luaApiRegistered = true;
+				RegisterKingdomLuaApi(LuaSupport::ApiDatabase::Global());
+				// Para desativar o aviso de "variavel global indefinida":
+				// LuaSupport::ApiDatabase::Global().warnUndefinedGlobals = false;
+			}
+			editor.SetLuaApi(&LuaSupport::ApiDatabase::Global());
+
 			std::vector<const char*> identifiers;
 			identifiers.push_back("KE");
 			
@@ -158,6 +172,24 @@ namespace Editor
 			editor.IsOverwrite() ? "Ovr" : "Ins",
 			fileModified ? "*" : " ",
 				editor.GetLanguageDefinition().mName.c_str(), fileName.c_str());
+
+			if (editor.IsLuaActive())
+			{
+				const int errors = editor.GetErrorCount();
+				const int warnings = editor.GetWarningCount();
+				ImGui::SameLine();
+				if (errors > 0)
+					ImGui::TextColored(ImVec4(0.96f, 0.28f, 0.28f, 1.0f), "| %d erro(s)", errors);
+				else
+					ImGui::TextColored(ImVec4(0.42f, 0.75f, 0.35f, 1.0f), "| sem erros");
+				if (warnings > 0)
+				{
+					ImGui::SameLine();
+					ImGui::TextColored(ImVec4(0.80f, 0.65f, 0.0f, 1.0f), "| %d aviso(s)", warnings);
+				}
+				ImGui::SameLine();
+				ImGui::TextDisabled("| F12 definição | F2 renomear | Alt+Shift+F formatar | Ctrl+Espaço sugestões");
+			}
 
 			editor.Render("TextEditor");
 			if (editor.IsTextChanged())

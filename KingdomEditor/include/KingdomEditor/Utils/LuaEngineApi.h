@@ -1,0 +1,147 @@
+// ============================================================================
+//  LuaEngineApi.h
+//  Descreve para o editor a API Lua exposta pelo ScriptComponent
+//  (veja doc/lua-api.md e KingdomEngine/src/Scene/ScriptComponent.cpp).
+//
+//  >>> Ao adicionar funcoes novas no ScriptComponent, registre-as aqui para
+//  >>> ganhar autocomplete, hover, signature help e checagem de argumentos.
+// ============================================================================
+#pragma once
+
+#include <ImGui/LuaSupport.h>
+
+namespace Editor
+{
+	inline void RegisterKingdomLuaApi(LuaSupport::ApiDatabase& db)
+	{
+		// ------------------------------------------------------------ callbacks
+		db.AddCallback("on_start(self: GameObject)",
+			"Chamada uma vez, depois que o script é carregado e chega ao primeiro update habilitado. `self` é o GameObject dono do script.");
+		db.AddCallback("on_update(self: GameObject, dt: number)",
+			"Chamada a cada frame em runtime. `dt` é o tempo desde o frame anterior, em segundos (limitado a 0.1).");
+
+		// ----------------------------------------------------------- GameObject
+		db.SetType("GameObject", "Handle de um GameObject da cena. Use a sintaxe com `:` (ex.: `self:get_name()`).");
+		auto GO = [&](const char* sig, const char* doc) { db.AddMethod("GameObject", sig, doc); };
+		GO("get_name() -> string", "Retorna o nome do GameObject.");
+		GO("get_position() -> number, number, number", "Retorna a posição do Transform: `x, y, z`.");
+		GO("set_position(x: number, y: number, z: number)", "Define a posição do Transform.");
+		GO("get_rotation() -> number, number, number", "Retorna a rotação do Transform em graus: `x, y, z`.");
+		GO("set_rotation(x: number, y: number, z: number)", "Define a rotação do Transform, em graus.");
+		GO("get_scale() -> number, number, number", "Retorna a escala do Transform: `x, y, z`.");
+		GO("set_scale(x: number, y: number, z: number)", "Define a escala do Transform.");
+		GO("is_active() -> boolean", "Retorna `true` se o GameObject estiver ativo.");
+		GO("set_active(value: boolean)", "Ativa ou desativa o GameObject.");
+		GO("find_object(name: string) -> GameObject", "Procura um objeto pelo nome na mesma cena. Retorna o handle ou `nil`.");
+		GO("get_component(type: string) -> @argfield", "Retorna um handle para o componente do tipo indicado (`Component.Transform`, `Component.Sprite`...) ou `nil` se o objeto não o tiver.");
+		GO("clone() -> GameObject", "Clona o GameObject e sua hierarquia como irmão e devolve o handle da cópia.");
+		db.SetParamValues("GameObject", "get_component", 0,
+			{ "Component.Transform", "Component.Sprite", "Component.Label", "Component.AudioStream" }, false);
+
+		// ----------------------------------------------------------- Componentes
+		db.SetType("ComponentHandle", "Handle de componente. Todos os componentes têm `is_enabled` e `set_enabled`.");
+		db.AddMethod("ComponentHandle", "is_enabled() -> boolean", "Retorna se o componente está habilitado.");
+		db.AddMethod("ComponentHandle", "set_enabled(value: boolean)", "Habilita ou desabilita o componente.");
+
+		db.SetType("Transform", "Componente Transform.", "ComponentHandle");
+		db.AddMethod("Transform", "get_position() -> number, number, number", "Posição `x, y, z`.");
+		db.AddMethod("Transform", "set_position(x: number, y: number, z: number)", "Define a posição.");
+		db.AddMethod("Transform", "get_rotation() -> number, number, number", "Rotação em graus `x, y, z`.");
+		db.AddMethod("Transform", "set_rotation(x: number, y: number, z: number)", "Define a rotação em graus.");
+		db.AddMethod("Transform", "get_scale() -> number, number, number", "Escala `x, y, z`.");
+		db.AddMethod("Transform", "set_scale(x: number, y: number, z: number)", "Define a escala.");
+
+		db.SetType("Sprite", "Componente Sprite.", "ComponentHandle");
+		auto SP = [&](const char* sig, const char* doc) { db.AddMethod("Sprite", sig, doc); };
+		SP("get_texture_path() -> string", "Caminho da textura.");
+		SP("set_texture_path(path: string)", "Define o caminho da textura (relativo ao asset root da cena).");
+		SP("get_pixels_per_unit() -> number", "Pixels por unidade.");
+		SP("set_pixels_per_unit(value: number)", "Define os pixels por unidade.");
+		SP("is_flip_x() -> boolean", "Espelhamento horizontal.");
+		SP("set_flip_x(value: boolean)", "Define o espelhamento horizontal.");
+		SP("is_flip_y() -> boolean", "Espelhamento vertical.");
+		SP("set_flip_y(value: boolean)", "Define o espelhamento vertical.");
+		SP("is_sprite_sheet_enabled() -> boolean", "Se o sprite sheet está habilitado.");
+		SP("set_sprite_sheet_enabled(value: boolean)", "Habilita/desabilita o sprite sheet.");
+		SP("get_sprite_sheet_frame_count() -> number", "Quantidade de frames do sprite sheet.");
+		SP("set_sprite_sheet_frame_count(value: number)", "Define a quantidade de frames.");
+		SP("get_sprite_sheet_start_frame() -> number", "Frame inicial.");
+		SP("set_sprite_sheet_start_frame(value: number)", "Define o frame inicial.");
+		SP("get_sprite_sheet_frame_width() -> number", "Largura de cada frame.");
+		SP("set_sprite_sheet_frame_width(value: number)", "Define a largura de cada frame.");
+		SP("get_sprite_sheet_frame_height() -> number", "Altura de cada frame.");
+		SP("set_sprite_sheet_frame_height(value: number)", "Define a altura de cada frame.");
+		SP("get_sprite_sheet_frames_per_second() -> number", "Velocidade da animação (frames por segundo).");
+		SP("set_sprite_sheet_frames_per_second(value: number)", "Define a velocidade da animação.");
+
+		db.SetType("Label", "Componente Label (texto).", "ComponentHandle");
+		auto LB = [&](const char* sig, const char* doc) { db.AddMethod("Label", sig, doc); };
+		LB("get_text() -> string", "Texto exibido.");
+		LB("set_text(text: string)", "Define o texto exibido.");
+		LB("get_font_path() -> string", "Caminho da fonte.");
+		LB("set_font_path(path: string)", "Define o caminho da fonte.");
+		LB("get_font_size() -> number", "Tamanho da fonte.");
+		LB("set_font_size(size: number)", "Define o tamanho da fonte.");
+		LB("get_color() -> number, number, number, number", "Cor `r, g, b, a` (canais de 0 a 1).");
+		LB("set_color(r: number, g: number, b: number, a: number)", "Define a cor (canais de 0 a 1).");
+
+		db.SetType("AudioStream", "Componente AudioStream.", "ComponentHandle");
+		auto AU = [&](const char* sig, const char* doc) { db.AddMethod("AudioStream", sig, doc); };
+		AU("get_audio_path() -> string", "Caminho do áudio.");
+		AU("set_audio_path(path: string)", "Define o caminho do áudio.");
+		AU("get_playback_mode() -> string", "Modo de reprodução (`AudioPlayback.Music` ou `AudioPlayback.SoundEffect`).");
+		AU("set_playback_mode(mode: string)", "Define o modo de reprodução.");
+		AU("is_auto_play() -> boolean", "Se toca automaticamente.");
+		AU("set_auto_play(value: boolean)", "Define a reprodução automática.");
+		AU("is_looping() -> boolean", "Se está em loop.");
+		AU("set_looping(value: boolean)", "Define o loop.");
+		AU("get_volume() -> number", "Volume (0 a 100).");
+		AU("set_volume(value: number)", "Define o volume (0 a 100).");
+		AU("is_playing() -> boolean", "Se está tocando.");
+		AU("play() -> boolean", "Inicia a reprodução. Retorna se foi iniciada.");
+		AU("stop()", "Para a reprodução.");
+		db.SetParamValues("AudioStream", "set_playback_mode", 0, { "AudioPlayback.Music", "AudioPlayback.SoundEffect" }, false);
+
+		// -------------------------------------------------- tabelas globais
+		db.SetType("ComponentTypes", "Seletores de tipo de componente para `get_component`.");
+		db.AddGlobalVariable("Component", "ComponentTypes", "Seletores de tipo de componente para `self:get_component(...)`.");
+		db.AddField("ComponentTypes", "Transform", "string", "Seletor do componente Transform.", true);
+		db.AddField("ComponentTypes", "Sprite", "string", "Seletor do componente Sprite.", true);
+		db.AddField("ComponentTypes", "Label", "string", "Seletor do componente Label.", true);
+		db.AddField("ComponentTypes", "AudioStream", "string", "Seletor do componente AudioStream.", true);
+
+		db.SetType("AudioPlaybackModes", "Modos de reprodução de áudio.");
+		db.AddGlobalVariable("AudioPlayback", "AudioPlaybackModes", "Modos de reprodução de áudio.");
+		db.AddField("AudioPlaybackModes", "Music", "string", "Música transmitida (streaming).", true);
+		db.AddField("AudioPlaybackModes", "SoundEffect", "string", "Efeito sonoro em canais simultâneos.", true);
+
+		db.SetType("Scene", "Operações sobre a cena atual.");
+		db.AddGlobalVariable("Scene", "Scene", "Operações sobre a cena atual.");
+		db.AddFunction("Scene", "instantiate(template: GameObject) -> GameObject",
+			"Clona um GameObject existente da cena e cria a cópia como objeto raiz. Os scripts da cópia iniciam no próximo frame.");
+
+		db.SetType("Input", "Consulta de teclado e mouse (use em `on_update`).");
+		db.AddGlobalVariable("Input", "Input", "Consulta de teclado e mouse (use em `on_update`).");
+		db.AddFunction("Input", "key_down(key: string) -> boolean", "`true` enquanto a tecla estiver pressionada. Nomes de scancode do SDL: \"a\", \"space\", \"left\", \"left shift\"...");
+		db.AddFunction("Input", "key_pressed(key: string) -> boolean", "`true` somente no frame em que a tecla for pressionada.");
+		db.AddFunction("Input", "key_released(key: string) -> boolean", "`true` somente no frame em que a tecla for solta.");
+		db.AddFunction("Input", "mouse_button_down(button: string) -> boolean", "`true` enquanto o botão do mouse estiver pressionado.");
+		db.AddFunction("Input", "mouse_button_pressed(button: string) -> boolean", "`true` somente no frame em que o botão for pressionado.");
+		db.AddFunction("Input", "mouse_button_released(button: string) -> boolean", "`true` somente no frame em que o botão for solto.");
+		db.AddFunction("Input", "mouse_position() -> number, number", "Posição do mouse `x, y` em pixels relativos à janela (origem no canto superior esquerdo).");
+
+		std::vector<std::string> keys;
+		for (char c = 'a'; c <= 'z'; ++c) keys.push_back(std::string(1, c));
+		for (char c = '0'; c <= '9'; ++c) keys.push_back(std::string(1, c));
+		for (int i = 1; i <= 12; ++i) keys.push_back("f" + std::to_string(i));
+		for (const char* k : { "space", "return", "escape", "tab", "backspace", "delete", "insert", "home", "end",
+			"pageup", "pagedown", "left", "right", "up", "down", "left shift", "right shift", "left ctrl",
+			"right ctrl", "left alt", "right alt" })
+			keys.push_back(k);
+		for (const char* fn : { "key_down", "key_pressed", "key_released" })
+			db.SetParamValues("Input", fn, 0, keys, true);
+		const std::vector<std::string> buttons = { "left", "middle", "right", "x1", "x2" };
+		for (const char* fn : { "mouse_button_down", "mouse_button_pressed", "mouse_button_released" })
+			db.SetParamValues("Input", fn, 0, buttons, true);
+	}
+}

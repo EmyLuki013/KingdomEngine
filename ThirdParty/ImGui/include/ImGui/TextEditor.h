@@ -11,6 +11,7 @@
 #include <regex>
 #include <utility>
 #include "imgui.h"
+#include "LuaSupport.h"
 
 class TextEditor
 {
@@ -38,6 +39,28 @@ public:
 		CurrentLineFill,
 		CurrentLineFillInactive,
 		CurrentLineEdge,
+		ControlKeyword,
+		Function,
+		BuiltinFunction,
+		Variable,
+		Parameter,
+		UnusedVariable,
+		Property,
+		Module,
+		Constant,
+		SelfVar,
+		Operator,
+		Escape,
+		DocTag,
+		DocType,
+		Bracket1,
+		Bracket2,
+		Bracket3,
+		Label,
+		Attribute,
+		WarningMarker,
+		IndentGuide,
+		IndentGuideActive,
 		Max
 	};
 
@@ -139,6 +162,8 @@ public:
 		std::string mDetail;
 		std::string mDocumentation;
 		int mKind = 0;
+		std::string mInsertText;   // se vazio usa mText
+		bool mSnippet = false;     // mInsertText e um snippet ($0, ${1:padrao})
 	};
 
 	typedef std::function<void(const std::string&, std::vector<CompletionItem>&)> CompletionProvider;
@@ -185,6 +210,7 @@ public:
 		TokenRegexStrings mTokenRegexStrings;
 
 		bool mCaseSensitive;
+		bool mLuaServices = false; // habilita realce semantico/autocomplete/diagnosticos de Lua
 
 		LanguageDefinition()
 			: mPreprocChar('#'), mAutoIndentation(true), mTokenize(nullptr), mCaseSensitive(true)
@@ -307,6 +333,22 @@ public:
 	void TriggerAutocomplete();
 	void CloseAutocomplete();
 	bool IsAutocompleteOpen() const { return mAutocompleteOpen; }
+
+	// ----- Lua (servicos de linguagem) -----
+	void SetLuaServicesEnabled(bool aValue);
+	bool IsLuaActive() const { return mLuaActive; }
+	void SetLuaApi(const LuaSupport::ApiDatabase* aApi);
+	const LuaSupport::Document* GetLuaDocument() const { return mLuaDoc.get(); }
+	int GetErrorCount() const;
+	int GetWarningCount() const;
+	void FormatDocument();
+	void GoToDefinition();
+	bool GoToDefinitionAt(const Coordinates& aCoords);
+	void OpenRename();
+	void SetShowIndentGuides(bool aValue) { mShowIndentGuides = aValue; }
+	bool IsShowingIndentGuides() const { return mShowIndentGuides; }
+	void SetAutoEnd(bool aValue) { mAutoEnd = aValue; }
+	bool IsAutoEnd() const { return mAutoEnd; }
 
 	static const Palette& GetDarkPalette();
 	static const Palette& GetLightPalette();
@@ -441,6 +483,44 @@ private:
 	// ----- Auto-close -----
 	bool HandleAutoClose(ImWchar aChar);
 	void GetSelectedLineRange(int& aStart, int& aEnd) const;
+
+	// ----- Lua internals -----
+	void EnsureLuaAnalysis();
+	void RunLuaAnalysis();
+	int OffsetFromCoordinates(const Coordinates& aCoords) const;
+	Coordinates CoordinatesFromOffset(int aOffset) const;
+	std::string LineIndentString(int aLine) const;
+	std::string IndentUnit() const;
+	void ApplyLineEdit(int aFirst, int aLast, const std::function<void()>& aMutator);
+	void ReplaceLeadingWhitespace(int aLine, const std::string& aWhitespace);
+	void ReplaceRangeAndSelect(const Coordinates& aStart, const Coordinates& aEnd, const std::string& aText, int aSelOffset, int aSelLength);
+	void InsertSnippet(const Coordinates& aStart, const Coordinates& aEnd, const std::string& aBody);
+	void UpdateLuaAutocomplete();
+	void ApplyLuaCompletion(const CompletionItem& aItem);
+	void EnterLuaNewline();
+	void LuaAutoDedent();
+	void ApplyRename(const std::string& aNewName);
+	void RenderLuaRename();
+	void RenderLuaLineDecorations(int aLine, const ImVec2& aLineStart, const ImVec2& aTextStart);
+	void RenderLuaBlockHighlight();
+	void RenderLuaSignatureHelp();
+	void RenderLuaHover();
+	bool mLuaServicesEnabled = true;
+	bool mLuaActive = false;
+	bool mLuaDirty = true;
+	std::shared_ptr<LuaSupport::Document> mLuaDoc;
+	const LuaSupport::ApiDatabase* mLuaApi = nullptr;
+	bool mAutocompleteManual = false;
+	Coordinates mAutocompleteReplaceStart;
+	bool mShowIndentGuides = true;
+	bool mAutoEnd = true;
+	bool mRenameOpen = false;
+	bool mRenameFocus = false;
+	int mRenameOffset = 0;
+	int mRenameCount = 0;
+	char mRenameBuffer[128] = "";
+	ImVec2 mHoverLastMouse = ImVec2(-1.0f, -1.0f);
+	double mHoverSince = 0.0;
 
 	float mLineSpacing;
 	Lines mLines;

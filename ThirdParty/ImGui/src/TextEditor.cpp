@@ -8,6 +8,10 @@
 #include <cmath>
 
 #include "TextEditor.h"
+#include <climits>
+#include <cctype>
+#include <cstdio>
+#include <cfloat>
 
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "imgui.h" // for ImGui rendering helpers
@@ -52,7 +56,10 @@ bool TextEditor::HandleAutoClose(ImWchar aChar)
 		const auto& glyph = line[index];
 		return glyph.mComment || glyph.mMultiLineComment ||
 			glyph.mColorIndex == PaletteIndex::String ||
-			glyph.mColorIndex == PaletteIndex::CharLiteral;
+			glyph.mColorIndex == PaletteIndex::CharLiteral ||
+			glyph.mColorIndex == PaletteIndex::Escape ||
+			glyph.mColorIndex == PaletteIndex::Comment ||
+			glyph.mColorIndex == PaletteIndex::MultiLineComment;
 	};
 	if ((c == '"' || c == '\'') && next == c)
 	{
@@ -310,11 +317,13 @@ void TextEditor::TriggerAutocomplete()
 	}
 
 	mAutocompleteOpen = true;
+	mAutocompleteManual = true;
 	UpdateAutocomplete();
 }
 
 void TextEditor::CloseAutocomplete()
 {
+	mAutocompleteManual = false;
 	mAutocompleteOpen = false;
 	mAutocompleteItems.clear();
 	mAutocompleteSelected = 0;
@@ -322,6 +331,11 @@ void TextEditor::CloseAutocomplete()
 
 void TextEditor::UpdateAutocomplete()
 {
+	if (mLuaActive)
+	{
+		UpdateLuaAutocomplete();
+		return;
+	}
 	const auto cursor = GetActualCursorCoordinates();
 	const auto prefix = GetWordPrefixAtCursor();
 	const bool contextChanged = cursor != mAutocompleteCursor || prefix != mAutocompletePrefix;
@@ -439,6 +453,11 @@ void TextEditor::UpdateAutocomplete()
 
 void TextEditor::ApplyCompletion(const CompletionItem& aItem)
 {
+	if (mLuaActive)
+	{
+		ApplyLuaCompletion(aItem);
+		return;
+	}
 	if (mReadOnly || HasSelection())
 	{
 		CloseAutocomplete();
@@ -481,75 +500,6 @@ void TextEditor::ApplyCompletion(const CompletionItem& aItem)
 	AddUndo(undo);
 	Colorize(std::max(0, start.mLine - 1), 3);
 	CloseAutocomplete();
-}
-
-void TextEditor::RenderAutocomplete()
-{
-	if (!mAutocompleteOpen || mAutocompleteItems.empty())
-		return;
-
-	const auto cursor = GetActualCursorCoordinates();
-	const float x = TextDistanceToLineStart(cursor);
-	const ImVec2 origin = ImGui::GetCursorScreenPos();
-	const float scrollX = ImGui::GetScrollX();
-	const float scrollY = ImGui::GetScrollY();
-	const ImVec2 screenPos(
-		origin.x + mTextStart + x - scrollX + 4.0f,
-		origin.y + (cursor.mLine + 1) * mCharAdvance.y - scrollY);
-
-	ImGui::SetNextWindowPos(screenPos, ImGuiCond_Always);
-	ImGui::SetNextWindowSizeConstraints(ImVec2(280.0f, 0.0f), ImVec2(600.0f, 260.0f));
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4.0f, 4.0f));
-	const ImGuiWindowFlags flags =
-		ImGuiWindowFlags_NoTitleBar |
-		ImGuiWindowFlags_NoResize |
-		ImGuiWindowFlags_NoMove |
-		ImGuiWindowFlags_NoSavedSettings |
-		ImGuiWindowFlags_AlwaysAutoResize |
-		ImGuiWindowFlags_NoFocusOnAppearing |
-		ImGuiWindowFlags_NoNavFocus;
-	ImGui::Begin("##autocomplete", nullptr, flags);
-
-	bool applied = false;
-	for (size_t i = 0; i < mAutocompleteItems.size(); ++i)
-	{
-		const auto& item = mAutocompleteItems[i];
-		const bool selected = (int)i == mAutocompleteSelected;
-		const char* kindLabel = item.mKind == 0 ? "[kw]" :
-			item.mKind == 2 ? "[refl]" :
-			item.mKind == 3 ? "[snip]" : "[id]";
-		const std::string label = std::string(kindLabel) + " " + item.mText;
-
-		ImGui::PushID((int)i);
-		ImGui::PushStyleColor(ImGuiCol_Text,
-			selected ? ImVec4(1.0f, 1.0f, 1.0f, 1.0f) : ImVec4(0.85f, 0.85f, 0.85f, 1.0f));
-		if (ImGui::Selectable(label.c_str(), selected, ImGuiSelectableFlags_None, ImVec2(200.0f, 0.0f)))
-		{
-			const CompletionItem chosen = item;
-			ApplyCompletion(chosen);
-			applied = true;
-		}
-		if (!applied && selected)
-			ImGui::SetScrollHereY(0.5f);
-		if (!applied && ImGui::IsItemHovered() && !item.mDetail.empty())
-		{
-			ImGui::BeginTooltip();
-			ImGui::TextUnformatted(item.mDocumentation.empty() ? item.mDetail.c_str() : item.mDocumentation.c_str());
-			ImGui::EndTooltip();
-		}
-		ImGui::PopStyleColor();
-		if (!applied && !item.mDetail.empty())
-		{
-			ImGui::SameLine();
-			ImGui::TextDisabled("%s", item.mDetail.c_str());
-		}
-		ImGui::PopID();
-		if (applied)
-			break;
-	}
-
-	ImGui::End();
-	ImGui::PopStyleVar();
 }
 
 void TextEditor::RenderOccurrences()
@@ -691,6 +641,10 @@ void TextEditor::SetLanguageDefinition(const LanguageDefinition & aLanguageDef)
 {
 	mLanguageDefinition = aLanguageDef;
 	mRegexList.clear();
+	mLuaActive = mLuaServicesEnabled && mLanguageDefinition.mLuaServices;
+	mLuaDirty = true;
+	if (!mLuaActive)
+		mLuaDoc.reset();
 
 	for (auto& r : mLanguageDefinition.mTokenRegexStrings)
 		mRegexList.push_back(std::make_pair(std::regex(r.first, std::regex_constants::optimize), r.second));
@@ -1366,9 +1320,20 @@ void TextEditor::HandleKeyboardInputs()
 			}
 			if (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_Tab))
 			{
-				if (!mAutocompleteItems.empty())
-					ApplyCompletion(mAutocompleteItems[mAutocompleteSelected]);
-				return;
+				const bool enterOnly = ImGui::IsKeyPressed(ImGuiKey_Enter) && !ImGui::IsKeyPressed(ImGuiKey_Tab);
+				if (mLuaActive && enterOnly && !mAutocompleteItems.empty() &&
+					!mAutocompleteItems[mAutocompleteSelected].mSnippet &&
+					mAutocompleteItems[mAutocompleteSelected].mText == mAutocompletePrefix)
+				{
+					// a palavra ja esta completa: Enter vira quebra de linha
+					CloseAutocomplete();
+				}
+				else
+				{
+					if (!mAutocompleteItems.empty())
+						ApplyCompletion(mAutocompleteItems[mAutocompleteSelected]);
+					return;
+				}
 			}
 			if (ImGui::IsKeyPressed(ImGuiKey_Escape))
 			{
@@ -1387,7 +1352,13 @@ void TextEditor::HandleKeyboardInputs()
 			ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
 		//ImGui::CaptureKeyboardFromApp(true);
 
-		if (ctrl && !alt && ImGui::IsKeyPressed(ImGuiKey_F))
+		if (mLuaActive && !ctrl && !shift && !alt && ImGui::IsKeyPressed(ImGuiKey_F12))
+			GoToDefinition();
+		else if (mLuaActive && !ctrl && !shift && !alt && ImGui::IsKeyPressed(ImGuiKey_F2))
+			OpenRename();
+		else if (mLuaActive && !IsReadOnly() && !ctrl && shift && alt && ImGui::IsKeyPressed(ImGuiKey_F))
+			FormatDocument();
+		else if (ctrl && !alt && ImGui::IsKeyPressed(ImGuiKey_F))
 			OpenFind();
 		else if (ctrl && !alt && ImGui::IsKeyPressed(ImGuiKey_H))
 		{
@@ -1477,11 +1448,17 @@ void TextEditor::HandleKeyboardInputs()
 		else if (ctrl && !shift && !alt && ImGui::IsKeyPressed(ImGuiKey_A))
 			SelectAll();
 		else if (!IsReadOnly() && !ctrl && !shift && !alt && ImGui::IsKeyPressed(ImGuiKey_Enter))
-			EnterCharacter('\n', false);
+		{
+			if (mLuaActive)
+				EnterLuaNewline();
+			else
+				EnterCharacter('\n', false);
+		}
 		else if (!IsReadOnly() && !ctrl && !alt && ImGui::IsKeyPressed(ImGuiKey_Tab))
 			EnterCharacter('\t', shift);
 
 		bool updateAutocompleteFromInput = false;
+		bool typedAny = false;
 		if (!IsReadOnly() && !io.InputQueueCharacters.empty())
 		{
 			for (int i = 0; i < io.InputQueueCharacters.Size; i++)
@@ -1492,8 +1469,16 @@ void TextEditor::HandleKeyboardInputs()
 					const bool handled = HandleAutoClose(c);
 					if (!handled)
 						EnterCharacter(c, shift);
+					typedAny = true;
 
-					if (!handled && (c >= 0x80 || TextEditor_IsIdentifierByte((unsigned char)c)))
+					const bool luaTrigger = mLuaActive &&
+						(c == '.' || c == ':' || c == '"' || c == '\'' || c == '(' || c == ',');
+					if (luaTrigger)
+					{
+						mAutocompleteManual = false;
+						updateAutocompleteFromInput = true;
+					}
+					else if (!handled && (c >= 0x80 || TextEditor_IsIdentifierByte((unsigned char)c)))
 						updateAutocompleteFromInput = true;
 					else
 					{
@@ -1504,6 +1489,9 @@ void TextEditor::HandleKeyboardInputs()
 			}
 			io.InputQueueCharacters.resize(0);
 		}
+
+		if (typedAny && mLuaActive)
+			LuaAutoDedent();
 
 		if (updateAutocompleteFromInput)
 		{
@@ -1517,7 +1505,7 @@ void TextEditor::HandleKeyboardInputs()
 		else if (mAutocompleteOpen)
 		{
 			const auto cursor = GetActualCursorCoordinates();
-			if (cursor != mAutocompleteCursor || GetWordPrefixAtCursor() != mAutocompletePrefix || mTextChanged)
+			if (cursor != mAutocompleteCursor || (!mLuaActive && GetWordPrefixAtCursor() != mAutocompletePrefix) || mTextChanged)
 				UpdateAutocomplete();
 		}
 	}
@@ -1579,6 +1567,12 @@ void TextEditor::HandleMouseInputs()
 			*/
 			else if (click)
 			{
+				if (ctrl && mLuaActive && GoToDefinitionAt(ScreenPosToCoordinates(ImGui::GetMousePos())))
+				{
+					// Ctrl+clique: ir para a definicao
+					mLastClick = (float)ImGui::GetTime();
+					return;
+				}
 				mState.mCursorPosition = mInteractiveStart = mInteractiveEnd = ScreenPosToCoordinates(ImGui::GetMousePos());
 				if (ctrl)
 					mSelectionMode = SelectionMode::Word;
@@ -1825,11 +1819,14 @@ void TextEditor::Render()
 				mLineBuffer.clear();
 			}
 
+			if (mLuaActive)
+				RenderLuaLineDecorations(lineNo, lineStartScreenPos, textScreenPos);
+
 			++lineNo;
 		}
 
-		// Draw a tooltip on known identifiers/preprocessor symbols
-		if (ImGui::IsMousePosValid())
+		// Draw a tooltip on known identifiers/preprocessor symbols (Lua usa RenderLuaHover)
+		if (!mLuaActive && ImGui::IsMousePosValid())
 		{
 			auto id = GetWordAt(ScreenPosToCoordinates(ImGui::GetMousePos()));
 			if (!id.empty())
@@ -1858,7 +1855,10 @@ void TextEditor::Render()
 	RenderFindHighlights();
 	RenderOccurrences();
 	RenderBracketHighlight();
+	RenderLuaBlockHighlight();
+	RenderLuaSignatureHelp();
 	RenderAutocomplete();
+	RenderLuaHover();
 
 
 	ImGui::Dummy(ImVec2((longest + 2), mLines.size() * mCharAdvance.y));
@@ -1891,6 +1891,8 @@ void TextEditor::Render(const char* aTitle, const ImVec2& aSize, bool aBorder)
 	if (mHandleMouseInputs)
 		HandleMouseInputs();
 
+	if (mTextChanged)
+		mLuaDirty = true;
 	ColorizeInternal();
 	Render();
 
@@ -1905,6 +1907,7 @@ void TextEditor::Render(const char* aTitle, const ImVec2& aSize, bool aBorder)
 
 	mWithinRender = false;
 	RenderFindReplace();
+	RenderLuaRename();
 }
 
 void TextEditor::OpenFind()
@@ -3621,85 +3624,153 @@ void TextEditor::Redo(int aSteps)
 
 const TextEditor::Palette & TextEditor::GetDarkPalette()
 {
+	// Baseado no tema "Dark+" do VS Code (com a extensao Lua)
 	const static Palette p = { {
-			0xff7f7f7f,	// Default
-			0xffd69c56,	// Keyword	
-			0xff00ff00,	// Number
-			0xff7070e0,	// String
-			0xff70a0e0, // Char literal
-			0xffffffff, // Punctuation
-			0xff408080,	// Preprocessor
-			0xffaaaaaa, // Identifier
-			0xff9bc64d, // Known identifier
-			0xffc040a0, // Preproc identifier
-			0xff206020, // Comment (single line)
-			0xff406020, // Comment (multi line)
-			0xff101010, // Background
-			0xffe0e0e0, // Cursor
-			0x80a06020, // Selection
-			0x800020ff, // ErrorMarker
-			0x40f08000, // Breakpoint
-			0xff707000, // Line number
-			0x40000000, // Current line fill
-			0x40808080, // Current line fill (inactive)
-			0x40a0a0a0, // Current line edge
-		} };
+		IM_COL32(212, 212, 212, 255),	// Default
+		IM_COL32( 86, 156, 214, 255),	// Keyword
+		IM_COL32(181, 206, 168, 255),	// Number
+		IM_COL32(206, 145, 120, 255),	// String
+		IM_COL32(206, 145, 120, 255),	// Char literal
+		IM_COL32(212, 212, 212, 255),	// Punctuation
+		IM_COL32(197, 134, 192, 255),	// Preprocessor
+		IM_COL32(156, 220, 254, 255),	// Identifier
+		IM_COL32( 78, 201, 176, 255),	// Known identifier
+		IM_COL32(197, 134, 192, 255),	// Preproc identifier
+		IM_COL32(106, 153,  85, 255),	// Comment (single line)
+		IM_COL32(106, 153,  85, 255),	// Comment (multi line)
+		IM_COL32( 30,  30,  30, 255),	// Background
+		IM_COL32(174, 175, 173, 255),	// Cursor
+		IM_COL32( 38,  79, 120, 170),	// Selection
+		IM_COL32(255,  60,  60,  50),	// ErrorMarker
+		IM_COL32(220,  60,  60,  70),	// Breakpoint
+		IM_COL32(133, 133, 133, 255),	// Line number
+		IM_COL32(255, 255, 255,  12),	// Current line fill
+		IM_COL32(255, 255, 255,   6),	// Current line fill (inactive)
+		IM_COL32(255, 255, 255,  22),	// Current line edge
+		IM_COL32(197, 134, 192, 255),	// ControlKeyword
+		IM_COL32(220, 220, 170, 255),	// Function
+		IM_COL32(220, 220, 170, 255),	// BuiltinFunction
+		IM_COL32(156, 220, 254, 255),	// Variable
+		IM_COL32(156, 220, 254, 255),	// Parameter
+		IM_COL32( 80, 106, 120, 255),	// UnusedVariable
+		IM_COL32(156, 220, 254, 255),	// Property
+		IM_COL32( 78, 201, 176, 255),	// Module
+		IM_COL32( 79, 193, 255, 255),	// Constant
+		IM_COL32( 86, 156, 214, 255),	// SelfVar
+		IM_COL32(212, 212, 212, 255),	// Operator
+		IM_COL32(215, 186, 125, 255),	// Escape
+		IM_COL32( 86, 156, 214, 255),	// DocTag
+		IM_COL32( 78, 201, 176, 255),	// DocType
+		IM_COL32(255, 215,   0, 255),	// Bracket1
+		IM_COL32(218, 112, 214, 255),	// Bracket2
+		IM_COL32( 23, 159, 255, 255),	// Bracket3
+		IM_COL32(200, 200, 200, 255),	// Label
+		IM_COL32( 78, 201, 176, 255),	// Attribute
+		IM_COL32(205, 167,   0,  60),	// WarningMarker
+		IM_COL32(255, 255, 255,  26),	// IndentGuide
+		IM_COL32(255, 255, 255,  70),	// IndentGuideActive
+	} };
 	return p;
 }
 
 const TextEditor::Palette & TextEditor::GetLightPalette()
 {
+	// Baseado no tema "Light+" do VS Code
 	const static Palette p = { {
-			0xff7f7f7f,	// None
-			0xffff0c06,	// Keyword	
-			0xff008000,	// Number
-			0xff2020a0,	// String
-			0xff304070, // Char literal
-			0xff000000, // Punctuation
-			0xff406060,	// Preprocessor
-			0xff404040, // Identifier
-			0xff606010, // Known identifier
-			0xffc040a0, // Preproc identifier
-			0xff205020, // Comment (single line)
-			0xff405020, // Comment (multi line)
-			0xffffffff, // Background
-			0xff000000, // Cursor
-			0x80600000, // Selection
-			0xa00010ff, // ErrorMarker
-			0x80f08000, // Breakpoint
-			0xff505000, // Line number
-			0x40000000, // Current line fill
-			0x40808080, // Current line fill (inactive)
-			0x40000000, // Current line edge
-		} };
+		IM_COL32(  0,   0,   0, 255),	// Default
+		IM_COL32(  0,   0, 255, 255),	// Keyword
+		IM_COL32(  9, 134,  88, 255),	// Number
+		IM_COL32(163,  21,  21, 255),	// String
+		IM_COL32(163,  21,  21, 255),	// Char literal
+		IM_COL32(  0,   0,   0, 255),	// Punctuation
+		IM_COL32(175,   0, 219, 255),	// Preprocessor
+		IM_COL32(  0,  16, 128, 255),	// Identifier
+		IM_COL32( 38, 127, 153, 255),	// Known identifier
+		IM_COL32(175,   0, 219, 255),	// Preproc identifier
+		IM_COL32(  0, 128,   0, 255),	// Comment (single line)
+		IM_COL32(  0, 128,   0, 255),	// Comment (multi line)
+		IM_COL32(255, 255, 255, 255),	// Background
+		IM_COL32(  0,   0,   0, 255),	// Cursor
+		IM_COL32(173, 214, 255, 160),	// Selection
+		IM_COL32(255,   0,   0,  35),	// ErrorMarker
+		IM_COL32(255,  40,  40,  60),	// Breakpoint
+		IM_COL32( 35, 120, 147, 255),	// Line number
+		IM_COL32(  0,   0,   0,  10),	// Current line fill
+		IM_COL32(  0,   0,   0,   5),	// Current line fill (inactive)
+		IM_COL32(  0,   0,   0,  25),	// Current line edge
+		IM_COL32(175,   0, 219, 255),	// ControlKeyword
+		IM_COL32(121,  94,  38, 255),	// Function
+		IM_COL32(121,  94,  38, 255),	// BuiltinFunction
+		IM_COL32(  0,  16, 128, 255),	// Variable
+		IM_COL32(  0,  16, 128, 255),	// Parameter
+		IM_COL32(150, 165, 190, 255),	// UnusedVariable
+		IM_COL32(  0,  16, 128, 255),	// Property
+		IM_COL32( 38, 127, 153, 255),	// Module
+		IM_COL32(  0, 112, 193, 255),	// Constant
+		IM_COL32(  0,   0, 255, 255),	// SelfVar
+		IM_COL32(  0,   0,   0, 255),	// Operator
+		IM_COL32(238,   0,   0, 255),	// Escape
+		IM_COL32(  0,   0, 255, 255),	// DocTag
+		IM_COL32( 38, 127, 153, 255),	// DocType
+		IM_COL32(  4,  49, 250, 255),	// Bracket1
+		IM_COL32( 49, 147,  49, 255),	// Bracket2
+		IM_COL32(123,  56,  20, 255),	// Bracket3
+		IM_COL32( 60,  60,  60, 255),	// Label
+		IM_COL32( 38, 127, 153, 255),	// Attribute
+		IM_COL32(205, 167,   0,  60),	// WarningMarker
+		IM_COL32(  0,   0,   0,  30),	// IndentGuide
+		IM_COL32(  0,   0,   0,  80),	// IndentGuideActive
+	} };
 	return p;
 }
 
 const TextEditor::Palette & TextEditor::GetRetroBluePalette()
 {
 	const static Palette p = { {
-			0xff00ffff,	// None
-			0xffffff00,	// Keyword	
-			0xff00ff00,	// Number
-			0xff808000,	// String
-			0xff808000, // Char literal
-			0xffffffff, // Punctuation
-			0xff008000,	// Preprocessor
-			0xff00ffff, // Identifier
-			0xffffffff, // Known identifier
-			0xffff00ff, // Preproc identifier
-			0xff808080, // Comment (single line)
-			0xff404040, // Comment (multi line)
-			0xff800000, // Background
-			0xff0080ff, // Cursor
-			0x80ffff00, // Selection
-			0xa00000ff, // ErrorMarker
-			0x80ff8000, // Breakpoint
-			0xff808000, // Line number
-			0x40000000, // Current line fill
-			0x40808080, // Current line fill (inactive)
-			0x40000000, // Current line edge
-		} };
+		IM_COL32(255, 255,   0, 255),	// Default
+		IM_COL32(  0, 255, 255, 255),	// Keyword
+		IM_COL32(  0, 255,   0, 255),	// Number
+		IM_COL32(  0, 128, 128, 255),	// String
+		IM_COL32(  0, 128, 128, 255),	// Char literal
+		IM_COL32(255, 255, 255, 255),	// Punctuation
+		IM_COL32(  0, 128,   0, 255),	// Preprocessor
+		IM_COL32(255, 255,   0, 255),	// Identifier
+		IM_COL32(255, 255, 255, 255),	// Known identifier
+		IM_COL32(  0, 255,   0, 255),	// Preproc identifier
+		IM_COL32(128, 128, 128, 255),	// Comment (single line)
+		IM_COL32( 80,  80,  80, 255),	// Comment (multi line)
+		IM_COL32(  0,  32,  64, 255),	// Background
+		IM_COL32(255, 128,   0, 255),	// Cursor
+		IM_COL32(  0, 255, 255,  96),	// Selection
+		IM_COL32(255,  32,  32,  64),	// ErrorMarker
+		IM_COL32(255,  64,  64,  64),	// Breakpoint
+		IM_COL32(  0, 128, 128, 255),	// Line number
+		IM_COL32(  0, 128, 128,  40),	// Current line fill
+		IM_COL32(128, 128, 128,  40),	// Current line fill (inactive)
+		IM_COL32(255, 255, 255,  64),	// Current line edge
+		IM_COL32(  0, 255, 255, 255),	// ControlKeyword
+		IM_COL32(255, 255, 255, 255),	// Function
+		IM_COL32(255, 255, 255, 255),	// BuiltinFunction
+		IM_COL32(255, 255,   0, 255),	// Variable
+		IM_COL32(255, 200,   0, 255),	// Parameter
+		IM_COL32(128, 128,   0, 255),	// UnusedVariable
+		IM_COL32(255, 255,   0, 255),	// Property
+		IM_COL32(  0, 255, 128, 255),	// Module
+		IM_COL32(  0, 255,   0, 255),	// Constant
+		IM_COL32(  0, 255, 255, 255),	// SelfVar
+		IM_COL32(255, 255, 255, 255),	// Operator
+		IM_COL32(255, 128,   0, 255),	// Escape
+		IM_COL32(  0, 255, 255, 255),	// DocTag
+		IM_COL32(  0, 255, 128, 255),	// DocType
+		IM_COL32(255, 215,   0, 255),	// Bracket1
+		IM_COL32(255, 128, 255, 255),	// Bracket2
+		IM_COL32( 80, 200, 255, 255),	// Bracket3
+		IM_COL32(200, 200, 200, 255),	// Label
+		IM_COL32(  0, 255, 128, 255),	// Attribute
+		IM_COL32(255, 200,   0,  64),	// WarningMarker
+		IM_COL32(255, 255, 255,  30),	// IndentGuide
+		IM_COL32(255, 255, 255,  80),	// IndentGuideActive
+	} };
 	return p;
 }
 
@@ -3749,6 +3820,7 @@ void TextEditor::ProcessInputs()
 
 void TextEditor::Colorize(int aFromLine, int aLines)
 {
+	mLuaDirty = true;
 	int toLine = aLines == -1 ? (int)mLines.size() : std::min((int)mLines.size(), aFromLine + aLines);
 	mColorRangeMin = std::min(mColorRangeMin, aFromLine);
 	mColorRangeMax = std::max(mColorRangeMax, toLine);
@@ -3866,6 +3938,18 @@ void TextEditor::ColorizeInternal()
 {
 	if (mLines.empty() || !mColorizerEnabled)
 		return;
+
+	if (mLuaActive)
+	{
+		EnsureLuaAnalysis();
+		if (mLuaActive)
+		{
+			mColorRangeMin = INT_MAX;
+			mColorRangeMax = 0;
+			mCheckComments = false;
+			return;
+		}
+	}
 
 	if (mCheckComments)
 	{
@@ -4735,7 +4819,7 @@ const TextEditor::LanguageDefinition& TextEditor::LanguageDefinition::Lua()
 	if (!inited)
 	{
 		static const char* const keywords[] = {
-			"and", "break", "do", "", "else", "elseif", "end", "false", "for", "function", "if", "in", "", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while"
+			"and", "break", "do", "else", "elseif", "end", "false", "for", "function", "global", "goto", "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while"
 		};
 
 		for (auto& k : keywords)
@@ -4773,11 +4857,1174 @@ const TextEditor::LanguageDefinition& TextEditor::LanguageDefinition::Lua()
 		langDef.mSingleLineComment = "--";
 
 		langDef.mCaseSensitive = true;
-		langDef.mAutoIndentation = false;
+		langDef.mAutoIndentation = true;
+		langDef.mLuaServices = true;
 
 		langDef.mName = "Lua";
 
 		inited = true;
 	}
 	return langDef;
+}
+
+// ============================================================================
+//  Integracao com LuaSupport (servicos de linguagem para Lua)
+// ============================================================================
+
+static TextEditor::PaletteIndex TextEditor_StyleToPalette(LuaSupport::Style s)
+{
+	using LuaSupport::Style;
+	using P = TextEditor::PaletteIndex;
+	switch (s)
+	{
+	case Style::Comment:         return P::Comment;
+	case Style::DocComment:      return P::Comment;
+	case Style::DocTag:          return P::DocTag;
+	case Style::DocType:         return P::DocType;
+	case Style::String:          return P::String;
+	case Style::Escape:          return P::Escape;
+	case Style::Number:          return P::Number;
+	case Style::Keyword:         return P::Keyword;
+	case Style::ControlKeyword:  return P::ControlKeyword;
+	case Style::Constant:        return P::Constant;
+	case Style::SelfVar:         return P::SelfVar;
+	case Style::Operator:        return P::Operator;
+	case Style::Punctuation:     return P::Punctuation;
+	case Style::Bracket1:        return P::Bracket1;
+	case Style::Bracket2:        return P::Bracket2;
+	case Style::Bracket3:        return P::Bracket3;
+	case Style::Function:        return P::Function;
+	case Style::BuiltinFunction: return P::BuiltinFunction;
+	case Style::Variable:        return P::Variable;
+	case Style::Parameter:       return P::Parameter;
+	case Style::UnusedVariable:  return P::UnusedVariable;
+	case Style::Property:        return P::Property;
+	case Style::Module:          return P::Module;
+	case Style::Label:           return P::Label;
+	case Style::Attribute:       return P::Attribute;
+	default:                     return P::Default;
+	}
+}
+
+void TextEditor::SetLuaServicesEnabled(bool aValue)
+{
+	mLuaServicesEnabled = aValue;
+	mLuaActive = mLuaServicesEnabled && mLanguageDefinition.mLuaServices;
+	mLuaDirty = true;
+	if (!mLuaActive)
+		mLuaDoc.reset();
+	Colorize();
+}
+
+void TextEditor::SetLuaApi(const LuaSupport::ApiDatabase* aApi)
+{
+	mLuaApi = aApi;
+	mLuaDirty = true;
+}
+
+void TextEditor::EnsureLuaAnalysis()
+{
+	if (!mLuaActive)
+		return;
+	if (mLuaDoc && !mLuaDirty)
+		return;
+	RunLuaAnalysis();
+}
+
+void TextEditor::RunLuaAnalysis()
+{
+	mLuaDirty = false;
+	std::string text;
+	size_t total = 0;
+	for (const auto& line : mLines)
+		total += line.size() + 1;
+	if (total > (size_t)4 * 1024 * 1024)
+	{
+		// arquivo gigante: cai para o colorizador padrao
+		mLuaActive = false;
+		mLuaDoc.reset();
+		Colorize();
+		return;
+	}
+	text.reserve(total);
+	for (size_t i = 0; i < mLines.size(); ++i)
+	{
+		for (const auto& g : mLines[i])
+			text.push_back((char)g.mChar);
+		if (i + 1 < mLines.size())
+			text.push_back('\n');
+	}
+
+	const LuaSupport::ApiDatabase& api = mLuaApi ? *mLuaApi : LuaSupport::ApiDatabase::Global();
+	mLuaDoc = LuaSupport::Analyze(text, api);
+
+	const auto& doc = *mLuaDoc;
+	for (size_t i = 0; i < mLines.size() && i < doc.lineStarts.size(); ++i)
+	{
+		auto& line = mLines[i];
+		const int base = doc.lineStarts[i];
+		for (size_t j = 0; j < line.size(); ++j)
+		{
+			const size_t off = (size_t)base + j;
+			auto& g = line[j];
+			g.mComment = false;
+			g.mMultiLineComment = false;
+			g.mPreprocessor = false;
+			g.mColorIndex = off < doc.styles.size()
+				? TextEditor_StyleToPalette((LuaSupport::Style)doc.styles[off])
+				: PaletteIndex::Default;
+		}
+	}
+}
+
+int TextEditor::OffsetFromCoordinates(const Coordinates& aCoords) const
+{
+	if (!mLuaDoc)
+		return 0;
+	const int line = std::max(0, std::min(aCoords.mLine, (int)mLines.size() - 1));
+	const int idx = std::max(0, GetCharacterIndex(Coordinates(line, aCoords.mColumn)));
+	return mLuaDoc->OffsetOf(line, idx);
+}
+
+TextEditor::Coordinates TextEditor::CoordinatesFromOffset(int aOffset) const
+{
+	if (!mLuaDoc)
+		return Coordinates();
+	aOffset = std::max(0, std::min(aOffset, (int)mLuaDoc->text.size()));
+	const int line = std::min(mLuaDoc->LineOf(aOffset), (int)mLines.size() - 1);
+	const int idx = aOffset - mLuaDoc->lineStarts[line];
+	return Coordinates(line, GetCharacterColumn(line, idx));
+}
+
+int TextEditor::GetErrorCount() const
+{
+	int n = 0;
+	if (mLuaDoc)
+		for (const auto& d : mLuaDoc->diagnostics)
+			if (d.severity == LuaSupport::Diagnostic::Error)
+				++n;
+	return n;
+}
+
+int TextEditor::GetWarningCount() const
+{
+	int n = 0;
+	if (mLuaDoc)
+		for (const auto& d : mLuaDoc->diagnostics)
+			if (d.severity == LuaSupport::Diagnostic::Warning)
+				++n;
+	return n;
+}
+
+std::string TextEditor::LineIndentString(int aLine) const
+{
+	std::string s;
+	if (aLine < 0 || aLine >= (int)mLines.size())
+		return s;
+	for (const auto& g : mLines[aLine])
+	{
+		if (g.mChar != ' ' && g.mChar != '\t')
+			break;
+		s.push_back((char)g.mChar);
+	}
+	return s;
+}
+
+std::string TextEditor::IndentUnit() const
+{
+	for (const auto& line : mLines)
+	{
+		if (line.empty())
+			continue;
+		if (line[0].mChar == '\t')
+			return "\t";
+		if (line[0].mChar == ' ')
+		{
+			// linha indentada com espacos (ignora linhas so com espacos)
+			size_t n = 0;
+			while (n < line.size() && line[n].mChar == ' ')
+				++n;
+			if (n < line.size())
+				return std::string((size_t)std::max(mTabSize, 1), ' ');
+		}
+	}
+	return "\t";
+}
+
+void TextEditor::ApplyLineEdit(int aFirst, int aLast, const std::function<void()>& aMutator)
+{
+	UndoRecord u;
+	u.mBefore = mState;
+	const Coordinates s(aFirst, 0);
+	Coordinates e(aLast, GetLineMaxColumn(aLast));
+	u.mRemovedStart = s;
+	u.mRemovedEnd = e;
+	u.mRemoved = GetText(s, e);
+
+	aMutator();
+
+	e = Coordinates(aLast, GetLineMaxColumn(aLast));
+	u.mAddedStart = s;
+	u.mAddedEnd = e;
+	u.mAdded = GetText(s, e);
+	u.mAfter = mState;
+	AddUndo(u);
+	mTextChanged = true;
+	Colorize(std::max(0, aFirst - 1), aLast - aFirst + 3);
+}
+
+void TextEditor::ReplaceLeadingWhitespace(int aLine, const std::string& aWhitespace)
+{
+	ApplyLineEdit(aLine, aLine, [&]()
+	{
+		auto& line = mLines[aLine];
+		size_t n = 0;
+		while (n < line.size() && (line[n].mChar == ' ' || line[n].mChar == '\t'))
+			++n;
+		const bool cursorHere = mState.mCursorPosition.mLine == aLine;
+		const int oldIdx = cursorHere ? GetCharacterIndex(mState.mCursorPosition) : 0;
+		line.erase(line.begin(), line.begin() + n);
+		for (size_t i = 0; i < aWhitespace.size(); ++i)
+			line.insert(line.begin() + i, Glyph((Char)aWhitespace[i], PaletteIndex::Default));
+		if (cursorHere)
+		{
+			const int newIdx = std::max((int)aWhitespace.size(), oldIdx - (int)n + (int)aWhitespace.size());
+			const Coordinates c(aLine, GetCharacterColumn(aLine, newIdx));
+			SetCursorPosition(c);
+			SetSelection(c, c);
+			mInteractiveStart = mInteractiveEnd = c;
+		}
+	});
+}
+
+void TextEditor::ReplaceRangeAndSelect(const Coordinates& aStart, const Coordinates& aEnd, const std::string& aText,
+	int aSelOffset, int aSelLength)
+{
+	UndoRecord u;
+	u.mBefore = mState;
+	u.mRemovedStart = aStart;
+	u.mRemovedEnd = aEnd;
+	u.mRemoved = GetText(aStart, aEnd);
+	DeleteRange(aStart, aEnd);
+
+	const int startIdx = GetCharacterIndex(aStart);
+	Coordinates where = aStart;
+	InsertTextAt(where, aText.c_str());
+
+	auto toCoords = [&](int p)
+	{
+		int nl = 0;
+		size_t lastNl = std::string::npos;
+		for (int i = 0; i < p && i < (int)aText.size(); ++i)
+			if (aText[i] == '\n') { ++nl; lastNl = (size_t)i; }
+		const int line = aStart.mLine + nl;
+		const int idx = nl == 0 ? startIdx + p : p - (int)(lastNl + 1);
+		return Coordinates(line, GetCharacterColumn(line, idx));
+	};
+
+	const int total = (int)aText.size();
+	const Coordinates addedEnd = toCoords(total);
+	u.mAddedStart = aStart;
+	u.mAddedEnd = addedEnd;
+	u.mAdded = aText;
+
+	if (aSelOffset < 0 || aSelOffset > total)
+		aSelOffset = total;
+	aSelLength = std::max(0, std::min(aSelLength, total - aSelOffset));
+	const Coordinates selStart = toCoords(aSelOffset);
+	const Coordinates selEnd = toCoords(aSelOffset + aSelLength);
+	SetCursorPosition(selEnd);
+	SetSelection(selStart, selEnd);
+	mInteractiveStart = selStart;
+	mInteractiveEnd = selEnd;
+
+	u.mAfter = mState;
+	AddUndo(u);
+	mTextChanged = true;
+	Colorize(std::max(0, aStart.mLine - 1), addedEnd.mLine - aStart.mLine + 3);
+	EnsureCursorVisible();
+}
+
+void TextEditor::InsertSnippet(const Coordinates& aStart, const Coordinates& aEnd, const std::string& aBody)
+{
+	const std::string indent = LineIndentString(aStart.mLine);
+	const std::string unit = IndentUnit();
+	std::string out;
+	int bestStop = INT_MAX, stopPos = -1, stopLen = 0, zeroPos = -1;
+	for (size_t i = 0; i < aBody.size();)
+	{
+		const char c = aBody[i];
+		if (c == '\n')
+		{
+			out += "\n" + indent;
+			++i;
+		}
+		else if (c == '\t')
+		{
+			out += unit;
+			++i;
+		}
+		else if (c == '$' && i + 1 < aBody.size() && aBody[i + 1] == '{')
+		{
+			size_t j = i + 2;
+			int n = 0;
+			while (j < aBody.size() && aBody[j] >= '0' && aBody[j] <= '9')
+				n = n * 10 + (aBody[j++] - '0');
+			std::string def;
+			if (j < aBody.size() && aBody[j] == ':')
+			{
+				++j;
+				while (j < aBody.size() && aBody[j] != '}')
+					def.push_back(aBody[j++]);
+			}
+			if (j < aBody.size() && aBody[j] == '}')
+				++j;
+			const int pos = (int)out.size();
+			out += def;
+			if (n == 0)
+				zeroPos = pos;
+			else if (n < bestStop)
+			{
+				bestStop = n;
+				stopPos = pos;
+				stopLen = (int)def.size();
+			}
+			i = j;
+		}
+		else if (c == '$' && i + 1 < aBody.size() && aBody[i + 1] >= '0' && aBody[i + 1] <= '9')
+		{
+			const int n = aBody[i + 1] - '0';
+			const int pos = (int)out.size();
+			if (n == 0)
+				zeroPos = pos;
+			else if (n < bestStop)
+			{
+				bestStop = n;
+				stopPos = pos;
+				stopLen = 0;
+			}
+			i += 2;
+		}
+		else
+		{
+			out.push_back(c);
+			++i;
+		}
+	}
+
+	int selOffset = (int)out.size(), selLen = 0;
+	if (stopPos >= 0)
+	{
+		selOffset = stopPos;
+		selLen = stopLen;
+	}
+	else if (zeroPos >= 0)
+		selOffset = zeroPos;
+	ReplaceRangeAndSelect(aStart, aEnd, out, selOffset, selLen);
+}
+
+// ----------------------------------------------------------------------------
+//  Autocomplete (Lua)
+// ----------------------------------------------------------------------------
+void TextEditor::UpdateLuaAutocomplete()
+{
+	if (mReadOnly || HasSelection())
+	{
+		CloseAutocomplete();
+		return;
+	}
+	EnsureLuaAnalysis();
+	if (!mLuaDoc)
+	{
+		CloseAutocomplete();
+		return;
+	}
+
+	const auto cursor = GetActualCursorCoordinates();
+	const int off = OffsetFromCoordinates(cursor);
+	const LuaSupport::CompletionResult res = LuaSupport::Complete(*mLuaDoc, off, mAutocompleteManual);
+	const int prefixLen = std::max(0, off - res.replaceStart);
+	const std::string prefix = mLuaDoc->text.substr((size_t)std::max(0, res.replaceStart), (size_t)prefixLen);
+
+	const bool contextChanged = cursor != mAutocompleteCursor || prefix != mAutocompletePrefix;
+	mAutocompleteCursor = cursor;
+	mAutocompletePrefix = prefix;
+	if (contextChanged)
+		mAutocompleteSelected = 0;
+
+	mAutocompleteItems.clear();
+	for (const auto& e : res.items)
+	{
+		CompletionItem item;
+		item.mText = e.text;
+		item.mInsertText = e.insertText;
+		item.mDetail = e.detail;
+		item.mDocumentation = e.doc;
+		item.mKind = (int)e.kind;
+		item.mSnippet = e.snippet;
+		mAutocompleteItems.push_back(std::move(item));
+	}
+	mAutocompleteReplaceStart = CoordinatesFromOffset(res.replaceStart);
+
+	if (mAutocompleteItems.empty() ||
+		(mAutocompleteItems.size() == 1 && !mAutocompleteItems[0].mSnippet && mAutocompleteItems[0].mText == prefix))
+	{
+		CloseAutocomplete();
+		return;
+	}
+	mAutocompleteOpen = true;
+	mAutocompleteSelected = std::min(mAutocompleteSelected, (int)mAutocompleteItems.size() - 1);
+}
+
+void TextEditor::ApplyLuaCompletion(const CompletionItem& aItem)
+{
+	if (mReadOnly || HasSelection())
+	{
+		CloseAutocomplete();
+		return;
+	}
+	const Coordinates cursor = GetActualCursorCoordinates();
+	Coordinates start = mAutocompleteReplaceStart;
+	if (start.mLine != cursor.mLine || start > cursor)
+		start = cursor;
+	const std::string text = aItem.mInsertText.empty() ? aItem.mText : aItem.mInsertText;
+	if (aItem.mSnippet)
+		InsertSnippet(start, cursor, text);
+	else
+		ReplaceRangeAndSelect(start, cursor, text, (int)text.size(), 0);
+	CloseAutocomplete();
+}
+
+void TextEditor::RenderAutocomplete()
+{
+	if (!mAutocompleteOpen || mAutocompleteItems.empty())
+		return;
+
+	const auto cursor = GetActualCursorCoordinates();
+	const float x = TextDistanceToLineStart(cursor);
+	const ImVec2 origin = ImGui::GetCursorScreenPos();
+	const float scrollX = ImGui::GetScrollX();
+	const float scrollY = ImGui::GetScrollY();
+	const ImVec2 screenPos(
+		origin.x + mTextStart + x - scrollX + 4.0f,
+		origin.y + (cursor.mLine + 1) * mCharAdvance.y - scrollY);
+
+	struct KindStyle { const char* badge; ImU32 color; };
+	auto kindStyle = [](int kind) -> KindStyle
+	{
+		switch (kind)
+		{
+		case 0:  return { "kw",  IM_COL32(197, 134, 192, 255) };
+		case 1:  return { "var", IM_COL32(156, 220, 254, 255) };
+		case 2:  return { "ref", IM_COL32(180, 140, 220, 255) };
+		case 3:  return { "snp", IM_COL32(215, 186, 125, 255) };
+		case 4:  return { "fn",  IM_COL32(220, 220, 170, 255) };
+		case 5:  return { "mtd", IM_COL32(220, 220, 170, 255) };
+		case 6:  return { "prp", IM_COL32(156, 220, 254, 255) };
+		case 7:  return { "mod", IM_COL32(78, 201, 176, 255) };
+		case 8:  return { "cst", IM_COL32(79, 193, 255, 255) };
+		case 9:  return { "prm", IM_COL32(156, 220, 254, 255) };
+		case 11: return { "val", IM_COL32(206, 145, 120, 255) };
+		case 12: return { "cb",  IM_COL32(244, 160, 80, 255) };
+		default: return { "abc", IM_COL32(150, 150, 150, 255) };
+		}
+	};
+
+	const int count = (int)mAutocompleteItems.size();
+	const int maxVisible = 12;
+	int first = std::max(0, std::min(mAutocompleteSelected - maxVisible / 2, count - maxVisible));
+	int last = std::min(count, first + maxVisible);
+
+	float listWidth = 320.0f;
+	for (int i = first; i < last; ++i)
+	{
+		const auto& it = mAutocompleteItems[i];
+		const float w = ImGui::CalcTextSize(it.mText.c_str()).x + ImGui::CalcTextSize(it.mDetail.c_str()).x + 90.0f;
+		listWidth = std::max(listWidth, std::min(w, 620.0f));
+	}
+
+	ImGui::SetNextWindowPos(screenPos, ImGuiCond_Always);
+	ImGui::SetNextWindowSizeConstraints(ImVec2(listWidth + 8.0f, 0.0f), ImVec2(700.0f, 420.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4.0f, 4.0f));
+	const ImGuiWindowFlags flags =
+		ImGuiWindowFlags_NoTitleBar |
+		ImGuiWindowFlags_NoResize |
+		ImGuiWindowFlags_NoMove |
+		ImGuiWindowFlags_NoSavedSettings |
+		ImGuiWindowFlags_AlwaysAutoResize |
+		ImGuiWindowFlags_NoFocusOnAppearing |
+		ImGuiWindowFlags_NoNavFocus;
+	ImGui::Begin("##autocomplete", nullptr, flags);
+
+	ImDrawList* dl = ImGui::GetWindowDrawList();
+	bool applied = false;
+	for (int i = first; i < last && !applied; ++i)
+	{
+		const auto& item = mAutocompleteItems[i];
+		const bool selected = i == mAutocompleteSelected;
+		const KindStyle ks = kindStyle(item.mKind);
+
+		ImGui::PushID(i);
+		if (ImGui::Selectable("##item", selected, ImGuiSelectableFlags_None, ImVec2(listWidth, 0.0f)))
+		{
+			const CompletionItem chosen = item;
+			ApplyCompletion(chosen);
+			applied = true;
+		}
+		if (!applied)
+		{
+			const ImVec2 mn = ImGui::GetItemRectMin();
+			const float badgeW = 34.0f;
+			dl->AddText(ImVec2(mn.x + 4.0f, mn.y), ks.color, ks.badge);
+			dl->AddText(ImVec2(mn.x + 4.0f + badgeW, mn.y),
+				selected ? IM_COL32(255, 255, 255, 255) : IM_COL32(215, 215, 215, 255), item.mText.c_str());
+			if (!item.mDetail.empty())
+			{
+				std::string detail = item.mDetail;
+				const float room = listWidth - badgeW - ImGui::CalcTextSize(item.mText.c_str()).x - 24.0f;
+				while (detail.size() > 4 && ImGui::CalcTextSize(detail.c_str()).x > room)
+					detail.erase(detail.size() - 1);
+				if (detail.size() != item.mDetail.size())
+					detail += "..";
+				const float dw = ImGui::CalcTextSize(detail.c_str()).x;
+				if (dw < room + 8.0f)
+					dl->AddText(ImVec2(mn.x + listWidth - dw - 6.0f, mn.y), IM_COL32(140, 140, 140, 255), detail.c_str());
+			}
+		}
+		ImGui::PopID();
+	}
+
+	if (!applied)
+	{
+		const auto& sel = mAutocompleteItems[std::max(0, std::min(mAutocompleteSelected, count - 1))];
+		if (!sel.mDetail.empty() || !sel.mDocumentation.empty())
+		{
+			ImGui::Separator();
+			ImGui::PushTextWrapPos(listWidth);
+			if (!sel.mDetail.empty() && (sel.mKind == 4 || sel.mKind == 5 || sel.mKind == 12 || sel.mKind == 3))
+				ImGui::TextColored(ImVec4(0.86f, 0.86f, 0.67f, 1.0f), "%s", sel.mDetail.c_str());
+			else if (!sel.mDetail.empty())
+				ImGui::TextColored(ImVec4(0.61f, 0.86f, 1.0f, 1.0f), "%s", sel.mDetail.c_str());
+			if (!sel.mDocumentation.empty())
+				ImGui::TextWrapped("%s", sel.mDocumentation.c_str());
+			ImGui::PopTextWrapPos();
+		}
+		if (count > maxVisible)
+			ImGui::TextDisabled("%d / %d", mAutocompleteSelected + 1, count);
+	}
+
+	ImGui::End();
+	ImGui::PopStyleVar();
+}
+
+// ----------------------------------------------------------------------------
+//  Edicao inteligente (Enter, dedent, formatar)
+// ----------------------------------------------------------------------------
+void TextEditor::EnterLuaNewline()
+{
+	if (HasSelection())
+	{
+		EnterCharacter('\n', false);
+		return;
+	}
+	EnsureLuaAnalysis();
+	if (!mLuaDoc)
+	{
+		EnterCharacter('\n', false);
+		return;
+	}
+	const auto& d = *mLuaDoc;
+	const Coordinates coord = GetActualCursorCoordinates();
+	const int off = OffsetFromCoordinates(coord);
+	const int line = coord.mLine;
+
+	const int tb = d.TokenBefore(off);
+	bool keywordOpener = false;
+	bool needEnd = false;
+	if (tb >= 0 && d.LineOf(d.tokens[tb].start) == line)
+	{
+		const auto& tok = d.tokens[tb];
+		bool onlySpaceBetween = true;
+		for (int i = tok.end; i < off; ++i)
+			if (d.text[i] != ' ' && d.text[i] != '\t')
+				onlySpaceBetween = false;
+
+		if (onlySpaceBetween)
+		{
+			const bool isOpener = tok.type == LuaSupport::T::Then || tok.type == LuaSupport::T::Do ||
+				tok.type == LuaSupport::T::Else || tok.type == LuaSupport::T::Repeat || tok.type == LuaSupport::T::RParen;
+			if (isOpener)
+			{
+				for (const auto& b : d.blocks)
+				{
+					if (!b.IsKeywordBlock())
+						continue;
+					const bool owns =
+						(b.kind == LuaSupport::Block::If && tok.type == LuaSupport::T::Then && b.headerEnd == tok.end) ||
+						((b.kind == LuaSupport::Block::While || b.kind == LuaSupport::Block::For || b.kind == LuaSupport::Block::Do) &&
+							tok.type == LuaSupport::T::Do && b.headerEnd == tok.end) ||
+						(b.kind == LuaSupport::Block::Func && tok.type == LuaSupport::T::RParen && b.headerEnd == tok.end) ||
+						(b.kind == LuaSupport::Block::Repeat && tok.type == LuaSupport::T::Repeat && b.headerEnd == tok.end);
+					if (owns)
+					{
+						keywordOpener = true;
+						needEnd = (b.closeStart < 0 || d.unclosedBlocks > 0) && b.kind != LuaSupport::Block::Repeat;
+						break;
+					}
+				}
+				if (!keywordOpener && tok.type == LuaSupport::T::Else)
+				{
+					for (const auto& b : d.blocks)
+						for (const auto& m : b.middles)
+							if (m.first == tok.start)
+								keywordOpener = true;
+				}
+			}
+		}
+	}
+
+	if (!keywordOpener)
+	{
+		EnterCharacter('\n', false);
+		return;
+	}
+
+	// o que vem depois do cursor na linha
+	const auto& L = mLines[line];
+	int ci = GetCharacterIndex(coord);
+	int ri = ci;
+	while (ri < (int)L.size() && (L[ri].mChar == ' ' || L[ri].mChar == '\t'))
+		++ri;
+	const bool restEmpty = ri >= (int)L.size();
+	const char nextCh = restEmpty ? '\0' : (char)L[ri].mChar;
+	const bool restIsCloser = nextCh == ')' || nextCh == '}' || nextCh == ']' || nextCh == ',';
+	if (!restEmpty && !restIsCloser)
+		needEnd = false;
+
+	const std::string indent = LineIndentString(line);
+	const std::string unit = IndentUnit();
+	std::string text = "\n" + indent + unit;
+	const int cursorOffset = (int)text.size();
+	if (needEnd && mAutoEnd)
+		text += "\n" + indent + "end";
+
+	// remove espacos entre o cursor e o proximo caractere quando vamos quebrar a linha
+	Coordinates endCoord = coord;
+	if (ri > ci)
+		endCoord = Coordinates(line, GetCharacterColumn(line, ri));
+	ReplaceRangeAndSelect(coord, endCoord, text, cursorOffset, 0);
+}
+
+void TextEditor::LuaAutoDedent()
+{
+	if (!mLuaActive || mReadOnly || HasSelection())
+		return;
+	EnsureLuaAnalysis();
+	if (!mLuaDoc)
+		return;
+	const auto& d = *mLuaDoc;
+	const int off = OffsetFromCoordinates(GetActualCursorCoordinates());
+	const int tb = d.TokenBefore(off);
+	if (tb < 0)
+		return;
+	const auto& t = d.tokens[tb];
+	if (t.end != off)
+		return;
+	using LuaSupport::T;
+	if (!(t.type == T::End || t.type == T::Else || t.type == T::Elseif || t.type == T::Until ||
+		t.type == T::RBrace || t.type == T::RParen || t.type == T::RBracket))
+		return;
+	const int line = d.LineOf(t.start);
+	for (int i = d.lineStarts[line]; i < t.start; ++i)
+		if (d.text[i] != ' ' && d.text[i] != '\t')
+			return;
+	const int blk = LuaSupport::FindBlockForCloser(d, t.start);
+	if (blk < 0)
+		return;
+	const int openLine = d.LineOf(d.blocks[blk].openStart);
+	if (openLine == line)
+		return;
+	const std::string want = LineIndentString(openLine);
+	if (want == LineIndentString(line))
+		return;
+	ReplaceLeadingWhitespace(line, want);
+}
+
+void TextEditor::FormatDocument()
+{
+	if (!mLuaActive || mReadOnly)
+		return;
+	EnsureLuaAnalysis();
+	if (!mLuaDoc)
+		return;
+	const std::vector<int> levels = LuaSupport::ComputeIndentation(*mLuaDoc);
+	const std::string unit = IndentUnit();
+	std::vector<std::string> wanted(mLines.size());
+	int first = -1, last = -1;
+	for (int i = 0; i < (int)mLines.size() && i < (int)levels.size(); ++i)
+	{
+		if (levels[i] < 0)
+			continue;
+		const auto& L = mLines[i];
+		size_t n = 0;
+		while (n < L.size() && (L[n].mChar == ' ' || L[n].mChar == '\t'))
+			++n;
+		std::string want;
+		if (n < L.size())
+			for (int k = 0; k < levels[i]; ++k)
+				want += unit;
+		wanted[i] = want;
+		if (LineIndentString(i) != want)
+		{
+			if (first < 0)
+				first = i;
+			last = i;
+		}
+	}
+	if (first < 0)
+		return;
+
+	ApplyLineEdit(first, last, [&]()
+	{
+		const Coordinates cur = mState.mCursorPosition;
+		const int curIdx = GetCharacterIndex(cur);
+		for (int i = first; i <= last; ++i)
+		{
+			if (i >= (int)levels.size() || levels[i] < 0)
+				continue;
+			auto& L = mLines[i];
+			size_t n = 0;
+			while (n < L.size() && (L[n].mChar == ' ' || L[n].mChar == '\t'))
+				++n;
+			if (LineIndentString(i) == wanted[i])
+				continue;
+			L.erase(L.begin(), L.begin() + n);
+			for (size_t k = 0; k < wanted[i].size(); ++k)
+				L.insert(L.begin() + k, Glyph((Char)wanted[i][k], PaletteIndex::Default));
+			if (i == cur.mLine)
+			{
+				const int newIdx = std::max((int)wanted[i].size(), curIdx - (int)n + (int)wanted[i].size());
+				const Coordinates c(i, GetCharacterColumn(i, newIdx));
+				SetCursorPosition(c);
+				SetSelection(c, c);
+				mInteractiveStart = mInteractiveEnd = c;
+			}
+		}
+	});
+}
+
+// ----------------------------------------------------------------------------
+//  Navegacao: definicao, renomear
+// ----------------------------------------------------------------------------
+bool TextEditor::GoToDefinitionAt(const Coordinates& aCoords)
+{
+	if (!mLuaActive)
+		return false;
+	EnsureLuaAnalysis();
+	if (!mLuaDoc)
+		return false;
+	int a = 0, b = 0;
+	if (!LuaSupport::GetDefinition(*mLuaDoc, OffsetFromCoordinates(aCoords), a, b))
+		return false;
+	const Coordinates s = CoordinatesFromOffset(a);
+	const Coordinates e = CoordinatesFromOffset(b);
+	SetCursorPosition(e);
+	SetSelection(s, e);
+	mInteractiveStart = s;
+	mInteractiveEnd = e;
+	mScrollToCursor = true;
+	return true;
+}
+
+void TextEditor::GoToDefinition()
+{
+	GoToDefinitionAt(GetActualCursorCoordinates());
+}
+
+void TextEditor::OpenRename()
+{
+	if (!mLuaActive || mReadOnly)
+		return;
+	EnsureLuaAnalysis();
+	if (!mLuaDoc)
+		return;
+	const int off = OffsetFromCoordinates(GetActualCursorCoordinates());
+	int tk = mLuaDoc->TokenAt(off);
+	if (tk < 0)
+		tk = mLuaDoc->TokenBefore(off);
+	if (tk < 0 || mLuaDoc->tokens[tk].type != LuaSupport::T::Name || mLuaDoc->tokens[tk].end < off)
+		return;
+	std::string name;
+	const auto refs = LuaSupport::FindReferences(*mLuaDoc, mLuaDoc->tokens[tk].start, &name);
+	if (refs.empty() || name.empty())
+		return;
+	mRenameOffset = mLuaDoc->tokens[tk].start;
+	std::snprintf(mRenameBuffer, sizeof(mRenameBuffer), "%s", name.c_str());
+	mRenameCount = (int)refs.size();
+	mRenameOpen = true;
+	mRenameFocus = true;
+}
+
+void TextEditor::ApplyRename(const std::string& aNewName)
+{
+	EnsureLuaAnalysis();
+	if (!mLuaDoc || aNewName.empty())
+		return;
+	// identificador valido?
+	if (!(std::isalpha((unsigned char)aNewName[0]) || aNewName[0] == '_'))
+		return;
+	for (char c : aNewName)
+		if (!(std::isalnum((unsigned char)c) || c == '_'))
+			return;
+	static const char* const reserved[] = { "and", "break", "do", "else", "elseif", "end", "false", "for", "function",
+		"global", "goto", "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while" };
+	for (const char* r : reserved)
+		if (aNewName == r)
+			return;
+
+	auto refs = LuaSupport::FindReferences(*mLuaDoc, mRenameOffset);
+	if (refs.empty())
+		return;
+	std::sort(refs.begin(), refs.end(), [](const std::pair<int, int>& a, const std::pair<int, int>& b) { return a.first > b.first; });
+	const auto doc = mLuaDoc; // mantem vivo
+	const int firstLine = doc->LineOf(refs.back().first);
+	const int lastLine = doc->LineOf(refs.front().first);
+	ApplyLineEdit(firstLine, lastLine, [&]()
+	{
+		for (const auto& r : refs)
+		{
+			const int line = doc->LineOf(r.first);
+			const int idx = r.first - doc->lineStarts[line];
+			auto& L = mLines[line];
+			if (idx < 0 || idx + (r.second - r.first) > (int)L.size())
+				continue;
+			L.erase(L.begin() + idx, L.begin() + idx + (r.second - r.first));
+			for (size_t k = 0; k < aNewName.size(); ++k)
+				L.insert(L.begin() + idx + k, Glyph((Char)aNewName[k], PaletteIndex::Default));
+		}
+		const Coordinates c = SanitizeCoordinates(mState.mCursorPosition);
+		SetCursorPosition(c);
+		SetSelection(c, c);
+	});
+}
+
+void TextEditor::RenderLuaRename()
+{
+	if (!mRenameOpen)
+		return;
+	ImGui::SetNextWindowSize(ImVec2(340.0f, 0.0f), ImGuiCond_Appearing);
+	bool open = true;
+	if (!ImGui::Begin("Renomear símbolo", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize))
+	{
+		ImGui::End();
+		return;
+	}
+	ImGui::Text("%d ocorrência(s) serão alteradas.", mRenameCount);
+	if (mRenameFocus)
+	{
+		ImGui::SetKeyboardFocusHere();
+		mRenameFocus = false;
+	}
+	const bool enter = ImGui::InputText("##rename", mRenameBuffer, sizeof(mRenameBuffer), ImGuiInputTextFlags_EnterReturnsTrue);
+	ImGui::SameLine();
+	const bool ok = ImGui::Button("Renomear");
+	if (enter || ok)
+	{
+		ApplyRename(mRenameBuffer);
+		open = false;
+	}
+	if (ImGui::IsKeyPressed(ImGuiKey_Escape))
+		open = false;
+	ImGui::End();
+	if (!open)
+		mRenameOpen = false;
+}
+
+// ----------------------------------------------------------------------------
+//  Decoracoes: diagnosticos, guias de indentacao, sugestoes de assinatura, hover
+// ----------------------------------------------------------------------------
+void TextEditor::RenderLuaLineDecorations(int aLine, const ImVec2& aLineStart, const ImVec2& aTextStart)
+{
+	if (!mLuaDoc)
+		return;
+	const auto& d = *mLuaDoc;
+	ImDrawList* dl = ImGui::GetWindowDrawList();
+	if (aLine < 0 || aLine >= (int)mLines.size() || aLine >= (int)d.lineStarts.size())
+		return;
+	const auto& line = mLines[aLine];
+
+	// guias de indentacao
+	if (mShowIndentGuides)
+	{
+		const int level = 0;
+		(void)level;
+		const float spaceW = ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), FLT_MAX, -1.0f, " ", nullptr, nullptr).x;
+		int spaces = 0;
+		for (int i = 0; i < (int)line.size(); ++i)
+		{
+			const auto c = line[i].mChar;
+			if (c != ' ' && c != '\t')
+				break;
+			bool guide = false;
+			if (c == '\t')
+				guide = true;
+			else
+			{
+				if (spaces % std::max(mTabSize, 1) == 0)
+					guide = true;
+				++spaces;
+			}
+			if (guide && i + 1 < (int)line.size() && (line[i + 1].mChar == ' ' || line[i + 1].mChar == '\t' || true))
+			{
+				const float gx = TextDistanceToLineStart(Coordinates(aLine, GetCharacterColumn(aLine, i)));
+				if (i > 0 || c == '\t' || spaces > 1)
+				{
+					if (gx > 0.0f)
+						dl->AddLine(ImVec2(aTextStart.x + gx + 1.0f, aTextStart.y),
+							ImVec2(aTextStart.x + gx + 1.0f, aTextStart.y + mCharAdvance.y),
+							mPalette[(int)PaletteIndex::IndentGuide]);
+				}
+			}
+			(void)spaceW;
+		}
+	}
+
+	// diagnosticos
+	int worst = 3;
+	for (const auto& g : d.diagnostics)
+	{
+		const int dl0 = d.LineOf(g.start);
+		if (dl0 != aLine)
+			continue;
+		worst = std::min(worst, (int)g.severity);
+		const int startIdx = g.start - d.lineStarts[aLine];
+		const int lineLen = (int)line.size();
+		int endIdx = std::min(lineLen, g.end - d.lineStarts[aLine]);
+		if (endIdx <= startIdx)
+			endIdx = std::min(lineLen, startIdx + 1);
+		const float x1 = TextDistanceToLineStart(Coordinates(aLine, GetCharacterColumn(aLine, startIdx)));
+		float x2 = TextDistanceToLineStart(Coordinates(aLine, GetCharacterColumn(aLine, endIdx)));
+		if (x2 <= x1)
+			x2 = x1 + mCharAdvance.x;
+		const ImU32 col = g.severity == LuaSupport::Diagnostic::Error ? IM_COL32(244, 71, 71, 255)
+			: g.severity == LuaSupport::Diagnostic::Warning ? IM_COL32(205, 167, 0, 255)
+			: IM_COL32(120, 170, 220, 255);
+		const float y = aTextStart.y + mCharAdvance.y - 2.0f;
+		float px = aTextStart.x + x1;
+		const float endX = aTextStart.x + x2;
+		bool up = false;
+		while (px < endX)
+		{
+			const float nx = std::min(px + 2.0f, endX);
+			dl->AddLine(ImVec2(px, up ? y - 2.0f : y), ImVec2(nx, up ? y : y - 2.0f), col, 1.0f);
+			px = nx;
+			up = !up;
+		}
+	}
+	if (worst < 3)
+	{
+		const ImU32 col = worst == 0 ? IM_COL32(244, 71, 71, 255) : worst == 1 ? IM_COL32(205, 167, 0, 255) : IM_COL32(120, 170, 220, 255);
+		dl->AddRectFilled(ImVec2(aLineStart.x + 1.0f, aLineStart.y + 1.0f),
+			ImVec2(aLineStart.x + 4.0f, aLineStart.y + mCharAdvance.y - 1.0f), col);
+	}
+}
+
+void TextEditor::RenderLuaBlockHighlight()
+{
+	if (!mLuaActive || !mLuaDoc || HasSelection())
+		return;
+	const auto& d = *mLuaDoc;
+	const int off = OffsetFromCoordinates(GetActualCursorCoordinates());
+	int tk = d.TokenAt(off);
+	if (tk < 0)
+		tk = d.TokenBefore(off);
+	if (tk < 0 || d.tokens[tk].end < off)
+		return;
+	const int s = d.tokens[tk].start;
+
+	std::vector<std::pair<int, int>> ranges;
+	for (const auto& b : d.blocks)
+	{
+		if (!b.IsKeywordBlock())
+			continue;
+		bool hit = b.openStart == s || b.closeStart == s;
+		for (const auto& m : b.middles)
+			if (m.first == s)
+				hit = true;
+		if (!hit)
+			continue;
+		ranges.push_back({ b.openStart, b.openEnd });
+		if (b.closeStart >= 0)
+			ranges.push_back({ b.closeStart, b.closeEnd });
+		for (const auto& m : b.middles)
+			ranges.push_back(m);
+		break;
+	}
+	if (ranges.empty())
+		return;
+
+	ImDrawList* dl = ImGui::GetWindowDrawList();
+	const ImVec2 origin = ImGui::GetCursorScreenPos();
+	const float scrollX = ImGui::GetScrollX();
+	const float scrollY = ImGui::GetScrollY();
+	for (const auto& r : ranges)
+	{
+		const Coordinates a = CoordinatesFromOffset(r.first);
+		const Coordinates b = CoordinatesFromOffset(r.second);
+		if (a.mLine != b.mLine)
+			continue;
+		const float x1 = TextDistanceToLineStart(a);
+		const float x2 = TextDistanceToLineStart(b);
+		const ImVec2 p1(origin.x + mTextStart + x1 - scrollX, origin.y + a.mLine * mCharAdvance.y - scrollY);
+		const ImVec2 p2(origin.x + mTextStart + x2 - scrollX, p1.y + mCharAdvance.y);
+		dl->AddRect(p1, p2, mPalette[(int)PaletteIndex::LineNumber], 0.0f, 0, 1.0f);
+	}
+}
+
+void TextEditor::RenderLuaSignatureHelp()
+{
+	if (!mLuaActive || !mLuaDoc || mAutocompleteOpen || HasSelection() || mReadOnly)
+		return;
+	if (!ImGui::IsWindowFocused())
+		return;
+	const Coordinates cursor = GetActualCursorCoordinates();
+	const int off = OffsetFromCoordinates(cursor);
+	LuaSupport::SignatureHelp sh;
+	if (!LuaSupport::GetSignatureHelp(*mLuaDoc, off, sh))
+		return;
+
+	const float x = TextDistanceToLineStart(cursor);
+	const ImVec2 origin = ImGui::GetCursorScreenPos();
+	const float scrollX = ImGui::GetScrollX();
+	const float scrollY = ImGui::GetScrollY();
+	const ImVec2 pos(origin.x + mTextStart + x - scrollX, origin.y + cursor.mLine * mCharAdvance.y - scrollY - 2.0f);
+
+	ImGui::SetNextWindowPos(pos, ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+	ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(620.0f, 300.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0f, 4.0f));
+	const ImGuiWindowFlags flags =
+		ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+		ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize |
+		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoInputs;
+	ImGui::Begin("##luasignature", nullptr, flags);
+
+	const ImVec4 nameColor(0.86f, 0.86f, 0.67f, 1.0f);
+	const ImVec4 normal(0.80f, 0.80f, 0.80f, 1.0f);
+	const ImVec4 active(0.31f, 0.76f, 1.0f, 1.0f);
+	ImGui::TextColored(nameColor, "%s", sh.name.c_str());
+	ImGui::SameLine(0.0f, 0.0f);
+	ImGui::TextColored(normal, "(");
+	for (size_t i = 0; i < sh.paramLabels.size(); ++i)
+	{
+		ImGui::SameLine(0.0f, 0.0f);
+		ImGui::TextColored(normal, "%s", i ? ", " : "");
+		ImGui::SameLine(0.0f, 0.0f);
+		ImGui::TextColored((int)i == sh.activeParam ? active : normal, "%s", sh.paramLabels[i].c_str());
+	}
+	ImGui::SameLine(0.0f, 0.0f);
+	ImGui::TextColored(normal, ")");
+	if (!sh.returns.empty())
+	{
+		std::string r;
+		for (size_t i = 0; i < sh.returns.size(); ++i)
+			r += (i ? ", " : "") + (sh.returns[i] == "@argfield" ? std::string("Component") : sh.returns[i]);
+		ImGui::SameLine(0.0f, 0.0f);
+		ImGui::TextDisabled(" -> %s", r.c_str());
+	}
+	if (!sh.doc.empty())
+	{
+		ImGui::Separator();
+		ImGui::PushTextWrapPos(560.0f);
+		ImGui::TextWrapped("%s", sh.doc.c_str());
+		ImGui::PopTextWrapPos();
+	}
+	ImGui::End();
+	ImGui::PopStyleVar();
+}
+
+void TextEditor::RenderLuaHover()
+{
+	if (!mLuaActive || !mLuaDoc || mAutocompleteOpen)
+		return;
+	ImGuiIO& io = ImGui::GetIO();
+	if (!ImGui::IsWindowHovered() || !ImGui::IsMousePosValid() || io.MouseDown[0])
+	{
+		mHoverSince = ImGui::GetTime();
+		return;
+	}
+	const ImVec2 mp = ImGui::GetMousePos();
+	if (mp.x != mHoverLastMouse.x || mp.y != mHoverLastMouse.y)
+	{
+		mHoverLastMouse = mp;
+		mHoverSince = ImGui::GetTime();
+		return;
+	}
+	if (ImGui::GetTime() - mHoverSince < 0.4)
+		return;
+
+	const auto& d = *mLuaDoc;
+	const Coordinates mc = ScreenPosToCoordinates(mp);
+	if (mc.mLine < 0 || mc.mLine >= (int)mLines.size())
+		return;
+	const int off = OffsetFromCoordinates(mc);
+	const ImVec2 origin = ImGui::GetCursorScreenPos();
+	const float localX = mp.x - origin.x - mTextStart;
+
+	auto hits = [&](int a, int b)
+	{
+		if (off < a || off > b)
+			return false;
+		const Coordinates ca = CoordinatesFromOffset(a);
+		const int lineEnd = d.lineStarts[ca.mLine] + (int)mLines[ca.mLine].size();
+		const Coordinates cb = CoordinatesFromOffset(std::min(b, lineEnd));
+		if (cb.mLine != ca.mLine)
+			return false;
+		const float x1 = TextDistanceToLineStart(ca);
+		float x2 = TextDistanceToLineStart(cb);
+		if (x2 <= x1)
+			x2 = x1 + mCharAdvance.x;
+		return localX >= x1 && localX <= x2 && mc.mLine == ca.mLine;
+	};
+
+	LuaSupport::HoverInfo hv;
+	bool haveHover = false;
+	const int tk = d.TokenAt(off);
+	if (tk >= 0 && hits(d.tokens[tk].start, d.tokens[tk].end))
+		haveHover = LuaSupport::GetHover(d, off, hv);
+
+	std::vector<const LuaSupport::Diagnostic*> diags;
+	for (const auto& g : d.diagnostics)
+		if (hits(g.start, std::max(g.end, g.start + 1)))
+			diags.push_back(&g);
+
+	if (!haveHover && diags.empty())
+		return;
+
+	ImGui::BeginTooltip();
+	if (haveHover)
+	{
+		ImGui::TextColored(ImVec4(0.61f, 0.86f, 1.0f, 1.0f), "%s", hv.signature.c_str());
+		if (!hv.doc.empty())
+		{
+			ImGui::Separator();
+			ImGui::PushTextWrapPos(ImGui::GetFontSize() * 36.0f);
+			ImGui::TextWrapped("%s", hv.doc.c_str());
+			ImGui::PopTextWrapPos();
+		}
+	}
+	if (!diags.empty())
+	{
+		if (haveHover)
+			ImGui::Separator();
+		for (const auto* g : diags)
+		{
+			const ImVec4 col = g->severity == LuaSupport::Diagnostic::Error ? ImVec4(0.96f, 0.28f, 0.28f, 1.0f)
+				: g->severity == LuaSupport::Diagnostic::Warning ? ImVec4(0.80f, 0.65f, 0.0f, 1.0f)
+				: ImVec4(0.47f, 0.67f, 0.86f, 1.0f);
+			ImGui::PushTextWrapPos(ImGui::GetFontSize() * 36.0f);
+			ImGui::TextColored(col, "%s", g->message.c_str());
+			ImGui::PopTextWrapPos();
+		}
+	}
+	ImGui::EndTooltip();
 }
