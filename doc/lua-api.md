@@ -2,7 +2,7 @@
 
 ## Estado atual
 
-A engine **não exporta suas classes C++ como classes Lua**. O `ScriptComponent` entrega ao script handles userdata para `GameObject` e componentes, além de tabelas globais com APIs específicas. Isso não dá acesso geral a `Scene`, renderer ou outras classes C++.
+A engine **não exporta suas classes C++ como classes Lua**. O `ScriptComponent` entrega ao script handles userdata para `GameObject` e componentes, além de tabelas globais com APIs específicas. Os bindings C API estão organizados em módulos internos de `KingdomEngine/src/Scripting`: infraestrutura comum, GameObject, Scene, componentes e Input. O agregador `RegisterLuaBindings` registra os módulos ao criar o estado de cada script. Novas APIs devem ser adicionadas ao módulo de seu domínio e registradas pelo agregador. Isso não dá acesso geral a `Scene`, renderer ou outras classes C++.
 
 Cada `ScriptComponent` cria um estado Lua próprio e abre as bibliotecas padrão. O script é carregado a partir do caminho configurado no componente; caminhos relativos são resolvidos em relação ao asset root da cena.
 

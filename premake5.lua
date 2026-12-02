@@ -23,6 +23,7 @@ project "KingdomEngine"
 	files
 	{
 		"%{prj.name}/include/**.h",
+		"%{prj.name}/src/**.h",
 		"%{prj.name}/src/**.cpp",
 		"ThirdParty/glad/src/glad.c",
 		"ThirdParty/stb/src/stb_image.cpp"
