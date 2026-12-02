@@ -49,6 +49,7 @@ project "KingdomEngine"
 		"ThirdParty/glad/include",
 		"ThirdParty/stb/include",
 		"ThirdParty/rapidjson/include",
+		"ThirdParty/FastNoiseLite/include",
 		"ThirdParty/Lua/include"
 	}
 

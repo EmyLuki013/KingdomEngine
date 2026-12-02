@@ -123,6 +123,29 @@ As consultas de pressed/released registram transições SDL; eventos de repetiç
 
 Os nomes dos botões são `"left"`, `"middle"`, `"right"`, `"x1"` e `"x2"`. Um nome desconhecido gera erro Lua. No editor, a posição é relativa à janela inteira, não ao painel Game.
 
+## FastNoiseLite
+
+A tabela global `FastNoiseLite` cria instâncias independentes da biblioteca FastNoiseLite 1.1.1, incluída sob sua licença MIT em `ThirdParty/FastNoiseLite`. Cada instância mantém seu próprio seed e configurações:
+
+```lua
+local noise = FastNoiseLite.new(42) -- seed é opcional; padrão 1337
+noise:set_noise_type(FastNoiseLite.NoiseType.Perlin)
+noise:set_frequency(0.03)
+noise:set_fractal_type(FastNoiseLite.FractalType.FBm)
+noise:set_fractal_octaves(5)
+
+local value = noise:get_noise_2d(12.5, 8.0)
+local value3D = noise:get_noise_3d(12.5, 8.0, 3.0)
+```
+
+`get_noise_2d(x, y)` e `get_noise_3d(x, y, z)` retornam valores de ruído normalmente limitados entre `-1` e `1`. A frequência padrão é `0.01`; aumentá-la produz variações mais rápidas no espaço. Coordenadas e propriedades numéricas devem ser finitas. O número de oitavas aceita valores entre 1 e 64.
+
+Os setters disponíveis são `set_seed`, `set_frequency`, `set_noise_type`, `set_rotation_type_3d`, `set_fractal_type`, `set_fractal_octaves`, `set_fractal_lacunarity`, `set_fractal_gain`, `set_fractal_weighted_strength`, `set_fractal_ping_pong_strength`, `set_cellular_distance_function`, `set_cellular_return_type`, `set_cellular_jitter`, `set_domain_warp_type` e `set_domain_warp_amp`.
+
+Os tipos são selecionados pelas tabelas `FastNoiseLite.NoiseType` (`OpenSimplex2`, `OpenSimplex2S`, `Cellular`, `Perlin`, `ValueCubic`, `Value`), `FractalType` (`None`, `FBm`, `Ridged`, `PingPong`, `DomainWarpProgressive`, `DomainWarpIndependent`), `RotationType3D`, `CellularDistanceFunction`, `CellularReturnType` e `DomainWarpType`. Por exemplo, `noise:set_noise_type(FastNoiseLite.NoiseType.Perlin)`. Passar um valor de enum desconhecido gera erro Lua.
+
+`domain_warp_2d(x, y)` e `domain_warp_3d(x, y, z)` retornam as coordenadas deformadas, sem alterar os valores originais. Para deformação fractal, configure `FractalType.DomainWarpProgressive` ou `DomainWarpIndependent`; os tipos `FBm`, `Ridged` e `PingPong` se aplicam a `get_noise_*`.
+
 ## Exemplo
 
 ```lua

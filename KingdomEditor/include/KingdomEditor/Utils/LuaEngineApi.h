@@ -143,5 +143,85 @@ namespace Editor
 		const std::vector<std::string> buttons = { "left", "middle", "right", "x1", "x2" };
 		for (const char* fn : { "mouse_button_down", "mouse_button_pressed", "mouse_button_released" })
 			db.SetParamValues("Input", fn, 0, buttons, true);
+
+		// ----------------------------------------------------------- FastNoiseLite
+		db.SetType("FastNoiseLite", "Instância configurável do gerador FastNoiseLite.");
+		auto FN = [&](const char* sig, const char* doc) { db.AddMethod("FastNoiseLite", sig, doc); };
+		FN("set_seed(seed: number)", "Define a semente do gerador.");
+		FN("set_frequency(frequency: number)", "Define a frequência do ruído.");
+		FN("set_noise_type(noise_type: string)", "Define o algoritmo de ruído.");
+		FN("set_rotation_type_3d(rotation_type: string)", "Define a rotação do domínio para ruído 3D.");
+		FN("set_fractal_type(fractal_type: string)", "Define o tipo de fractal.");
+		FN("set_fractal_octaves(octaves: number)", "Define o número de oitavas (de 1 a 64).");
+		FN("set_fractal_lacunarity(lacunarity: number)", "Define a lacunaridade do fractal.");
+		FN("set_fractal_gain(gain: number)", "Define o ganho do fractal.");
+		FN("set_fractal_weighted_strength(strength: number)", "Define a intensidade ponderada do fractal.");
+		FN("set_fractal_ping_pong_strength(strength: number)", "Define a intensidade PingPong.");
+		FN("set_cellular_distance_function(distance_function: string)", "Define a métrica de distância do ruído celular.");
+		FN("set_cellular_return_type(return_type: string)", "Define o valor retornado pelo ruído celular.");
+		FN("set_cellular_jitter(jitter: number)", "Define a intensidade de jitter do ruído celular.");
+		FN("set_domain_warp_type(warp_type: string)", "Define o algoritmo de domain warp.");
+		FN("set_domain_warp_amp(amplitude: number)", "Define a amplitude do domain warp.");
+		FN("get_noise_2d(x: number, y: number) -> number", "Amostra o ruído nas coordenadas 2D.");
+		FN("get_noise_3d(x: number, y: number, z: number) -> number", "Amostra o ruído nas coordenadas 3D.");
+		FN("domain_warp_2d(x: number, y: number) -> number, number", "Aplica domain warp e retorna as coordenadas 2D transformadas.");
+		FN("domain_warp_3d(x: number, y: number, z: number) -> number, number, number", "Aplica domain warp e retorna as coordenadas 3D transformadas.");
+
+		db.SetType("FastNoiseLiteNoiseTypes", "Tipos de ruído disponíveis.");
+		for (const char* value : { "OpenSimplex2", "OpenSimplex2S", "Cellular", "Perlin", "ValueCubic", "Value" })
+			db.AddField("FastNoiseLiteNoiseTypes", value, "string", "Tipo de ruído.", true);
+
+		db.SetType("FastNoiseLiteFractalTypes", "Tipos de fractal disponíveis.");
+		for (const char* value : { "None", "FBm", "Ridged", "PingPong", "DomainWarpProgressive", "DomainWarpIndependent" })
+			db.AddField("FastNoiseLiteFractalTypes", value, "string", "Tipo de fractal.", true);
+
+		db.SetType("FastNoiseLiteRotationTypes3D", "Tipos de rotação de domínio 3D.");
+		for (const char* value : { "None", "ImproveXYPlanes", "ImproveXZPlanes" })
+			db.AddField("FastNoiseLiteRotationTypes3D", value, "string", "Tipo de rotação 3D.", true);
+
+		db.SetType("FastNoiseLiteCellularDistanceFunctions", "Funções de distância celular.");
+		for (const char* value : { "Euclidean", "EuclideanSq", "Manhattan", "Hybrid" })
+			db.AddField("FastNoiseLiteCellularDistanceFunctions", value, "string", "Função de distância.", true);
+
+		db.SetType("FastNoiseLiteCellularReturnTypes", "Tipos de retorno celular.");
+		for (const char* value : { "CellValue", "Distance", "Distance2", "Distance2Add", "Distance2Sub", "Distance2Mul", "Distance2Div" })
+			db.AddField("FastNoiseLiteCellularReturnTypes", value, "string", "Tipo de retorno.", true);
+
+		db.SetType("FastNoiseLiteDomainWarpTypes", "Tipos de domain warp.");
+		for (const char* value : { "OpenSimplex2", "OpenSimplex2Reduced", "BasicGrid" })
+			db.AddField("FastNoiseLiteDomainWarpTypes", value, "string", "Tipo de domain warp.", true);
+
+		db.SetType("FastNoiseLiteModule", "Construtor e seletores de configuração do FastNoiseLite.");
+		db.AddGlobalVariable("FastNoiseLite", "FastNoiseLiteModule", "Cria e configura geradores de ruído FastNoiseLite.");
+		db.AddFunction("FastNoiseLiteModule", "new(seed?: number) -> FastNoiseLite",
+			"Cria um gerador de ruído. A semente é opcional e usa 1337 por padrão.");
+		db.AddField("FastNoiseLiteModule", "NoiseType", "FastNoiseLiteNoiseTypes", "Seletores de algoritmo de ruído.", true);
+		db.AddField("FastNoiseLiteModule", "FractalType", "FastNoiseLiteFractalTypes", "Seletores de tipo fractal.", true);
+		db.AddField("FastNoiseLiteModule", "RotationType3D", "FastNoiseLiteRotationTypes3D", "Seletores de rotação 3D.", true);
+		db.AddField("FastNoiseLiteModule", "CellularDistanceFunction", "FastNoiseLiteCellularDistanceFunctions", "Seletores de distância celular.", true);
+		db.AddField("FastNoiseLiteModule", "CellularReturnType", "FastNoiseLiteCellularReturnTypes", "Seletores de retorno celular.", true);
+		db.AddField("FastNoiseLiteModule", "DomainWarpType", "FastNoiseLiteDomainWarpTypes", "Seletores de domain warp.", true);
+
+		db.SetParamValues("FastNoiseLite", "set_noise_type", 0,
+			{ "FastNoiseLite.NoiseType.OpenSimplex2", "FastNoiseLite.NoiseType.OpenSimplex2S", "FastNoiseLite.NoiseType.Cellular",
+				"FastNoiseLite.NoiseType.Perlin", "FastNoiseLite.NoiseType.ValueCubic", "FastNoiseLite.NoiseType.Value" }, false);
+		db.SetParamValues("FastNoiseLite", "set_fractal_type", 0,
+			{ "FastNoiseLite.FractalType.None", "FastNoiseLite.FractalType.FBm", "FastNoiseLite.FractalType.Ridged",
+				"FastNoiseLite.FractalType.PingPong", "FastNoiseLite.FractalType.DomainWarpProgressive",
+				"FastNoiseLite.FractalType.DomainWarpIndependent" }, false);
+		db.SetParamValues("FastNoiseLite", "set_rotation_type_3d", 0,
+			{ "FastNoiseLite.RotationType3D.None", "FastNoiseLite.RotationType3D.ImproveXYPlanes",
+				"FastNoiseLite.RotationType3D.ImproveXZPlanes" }, false);
+		db.SetParamValues("FastNoiseLite", "set_cellular_distance_function", 0,
+			{ "FastNoiseLite.CellularDistanceFunction.Euclidean", "FastNoiseLite.CellularDistanceFunction.EuclideanSq",
+				"FastNoiseLite.CellularDistanceFunction.Manhattan", "FastNoiseLite.CellularDistanceFunction.Hybrid" }, false);
+		db.SetParamValues("FastNoiseLite", "set_cellular_return_type", 0,
+			{ "FastNoiseLite.CellularReturnType.CellValue", "FastNoiseLite.CellularReturnType.Distance",
+				"FastNoiseLite.CellularReturnType.Distance2", "FastNoiseLite.CellularReturnType.Distance2Add",
+				"FastNoiseLite.CellularReturnType.Distance2Sub", "FastNoiseLite.CellularReturnType.Distance2Mul",
+				"FastNoiseLite.CellularReturnType.Distance2Div" }, false);
+		db.SetParamValues("FastNoiseLite", "set_domain_warp_type", 0,
+			{ "FastNoiseLite.DomainWarpType.OpenSimplex2", "FastNoiseLite.DomainWarpType.OpenSimplex2Reduced",
+				"FastNoiseLite.DomainWarpType.BasicGrid" }, false);
 	}
 }

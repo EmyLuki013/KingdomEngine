@@ -62,6 +62,7 @@ namespace KE
 
 		void RegisterLuaBindings(lua_State* state);
 		void RegisterComponentBindings(lua_State* state);
+		void RegisterFastNoiseLiteBindings(lua_State* state);
 		void RegisterGameObjectBindings(lua_State* state);
 		void RegisterInputBindings(lua_State* state);
 		void RegisterSceneBindings(lua_State* state);

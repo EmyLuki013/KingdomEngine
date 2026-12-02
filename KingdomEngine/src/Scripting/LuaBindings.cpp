@@ -101,6 +101,7 @@ namespace KE
 
 		void RegisterLuaBindings(lua_State* state)
 		{
+			RegisterFastNoiseLiteBindings(state);
 			RegisterComponentBindings(state);
 			RegisterSceneBindings(state);
 			RegisterGameObjectBindings(state);
