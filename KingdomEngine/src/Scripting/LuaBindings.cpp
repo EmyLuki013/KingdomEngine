@@ -1,6 +1,7 @@
 #include "LuaBindings.h"
 
 #include "KingdomEngine/Scene/AudioStreamComponent.h"
+#include "KingdomEngine/Scene/Camera2DComponent.h"
 #include "KingdomEngine/Scene/Component.h"
 #include "KingdomEngine/Scene/LabelComponent.h"
 #include "KingdomEngine/Scene/Scene.h"
@@ -50,6 +51,7 @@ namespace KE
 			case ComponentKind::Sprite: return object->GetComponent<SpriteComponent>();
 			case ComponentKind::Label: return object->GetComponent<LabelComponent>();
 			case ComponentKind::AudioStream: return object->GetComponent<AudioStreamComponent>();
+			case ComponentKind::Camera2D: return object->GetComponent<Camera2DComponent>();
 			}
 			return nullptr;
 		}

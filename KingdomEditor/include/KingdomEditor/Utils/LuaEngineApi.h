@@ -36,7 +36,7 @@ namespace Editor
 		GO("get_component(type: string) -> @argfield", "Retorna um handle para o componente do tipo indicado (`Component.Transform`, `Component.Sprite`...) ou `nil` se o objeto não o tiver.");
 		GO("clone() -> GameObject", "Clona o GameObject e sua hierarquia como irmão e devolve o handle da cópia.");
 		db.SetParamValues("GameObject", "get_component", 0,
-			{ "Component.Transform", "Component.Sprite", "Component.Label", "Component.AudioStream" }, false);
+			{ "Component.Transform", "Component.Sprite", "Component.Label", "Component.AudioStream", "Component.Camera2D" }, false);
 
 		// ----------------------------------------------------------- Componentes
 		db.SetType("ComponentHandle", "Handle de componente. Todos os componentes têm `is_enabled` e `set_enabled`.");
@@ -102,6 +102,12 @@ namespace Editor
 		AU("stop()", "Para a reprodução.");
 		db.SetParamValues("AudioStream", "set_playback_mode", 0, { "AudioPlayback.Music", "AudioPlayback.SoundEffect" }, false);
 
+		db.SetType("Camera2D", "Componente de câmera ortográfica 2D.", "ComponentHandle");
+		db.AddMethod("Camera2D", "is_current() -> boolean", "Retorna se esta é a câmera ativa da cena.");
+		db.AddMethod("Camera2D", "set_current(value: boolean)", "Ativa ou desativa esta câmera como câmera atual.");
+		db.AddMethod("Camera2D", "get_zoom() -> number", "Retorna o zoom da câmera (1 = enquadramento padrão).");
+		db.AddMethod("Camera2D", "set_zoom(value: number)", "Define o zoom da câmera entre 0.05 e 50.");
+
 		// -------------------------------------------------- tabelas globais
 		db.SetType("ComponentTypes", "Seletores de tipo de componente para `get_component`.");
 		db.AddGlobalVariable("Component", "ComponentTypes", "Seletores de tipo de componente para `self:get_component(...)`.");
@@ -109,6 +115,7 @@ namespace Editor
 		db.AddField("ComponentTypes", "Sprite", "string", "Seletor do componente Sprite.", true);
 		db.AddField("ComponentTypes", "Label", "string", "Seletor do componente Label.", true);
 		db.AddField("ComponentTypes", "AudioStream", "string", "Seletor do componente AudioStream.", true);
+		db.AddField("ComponentTypes", "Camera2D", "string", "Seletor do componente Camera2D.", true);
 
 		db.SetType("AudioPlaybackModes", "Modos de reprodução de áudio.");
 		db.AddGlobalVariable("AudioPlayback", "AudioPlaybackModes", "Modos de reprodução de áudio.");

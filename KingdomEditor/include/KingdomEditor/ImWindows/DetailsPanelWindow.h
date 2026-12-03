@@ -4,6 +4,7 @@
 #include <KingdomEngine/Core/Application.h>
 #include <KingdomEngine/ImGui/ImWindow.h>
 #include <KingdomEngine/Scene/AudioStreamComponent.h>
+#include <KingdomEngine/Scene/Camera2DComponent.h>
 #include <KingdomEngine/Scene/Scene.h>
 #include <KingdomEngine/Scene/LabelComponent.h>
 #include <KingdomEngine/Scene/ScriptComponent.h>
@@ -129,6 +130,7 @@ namespace Editor
 			KE::ScriptComponent* script = object->GetComponent<KE::ScriptComponent>();
 			KE::LabelComponent* label = object->GetComponent<KE::LabelComponent>();
 			KE::AudioStreamComponent* audioStream = object->GetComponent<KE::AudioStreamComponent>();
+			KE::Camera2DComponent* camera = object->GetComponent<KE::Camera2DComponent>();
 			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.42f, 0.72f, 1.0f));
 			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.20f, 0.50f, 0.82f, 1.0f));
 			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.35f, 0.64f, 1.0f));
@@ -147,7 +149,34 @@ namespace Editor
 					label = object->AddComponent<KE::LabelComponent>();
 				if (ImGui::MenuItem("AudioStream", nullptr, false, audioStream == nullptr))
 					audioStream = object->AddComponent<KE::AudioStreamComponent>();
+				if (ImGui::MenuItem("Camera 2D", nullptr, false, camera == nullptr))
+				{
+					camera = object->AddComponent<KE::Camera2DComponent>();
+					camera->SetCurrent(true);
+				}
 				ImGui::EndPopup();
+			}
+
+			if (camera)
+			{
+				ImGui::TextUnformatted("Camera 2D Component");
+				bool cameraEnabled = camera->IsEnabled();
+				if (ImGui::Checkbox("Enabled##Camera2D", &cameraEnabled))
+					camera->SetEnabled(cameraEnabled);
+				bool isCurrentCamera = camera->IsCurrent();
+				if (ImGui::Checkbox("Current##Camera2D", &isCurrentCamera))
+					camera->SetCurrent(isCurrentCamera);
+				float cameraZoom = camera->GetZoom();
+				if (ImGui::DragFloat("Zoom##Camera2D", &cameraZoom, 0.01f,
+					0.05f, 50.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+					camera->SetZoom(cameraZoom);
+				if (ImGui::Button("Remove Camera 2D"))
+				{
+					object->RemoveComponent<KE::Camera2DComponent>();
+					camera = nullptr;
+				}
+				if (sprite || script || label || audioStream)
+					ImGui::Separator();
 			}
 
 			if (sprite)
@@ -316,7 +345,7 @@ namespace Editor
 
 			if (audioStream)
 			{
-				if (sprite || script || label)
+				if (sprite || script || label || camera)
 					ImGui::Separator();
 				ImGui::TextUnformatted("AudioStream Component");
 				bool audioEnabled = audioStream->IsEnabled();

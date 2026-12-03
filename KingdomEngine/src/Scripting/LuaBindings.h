@@ -16,7 +16,8 @@ namespace KE
 			Transform,
 			Sprite,
 			Label,
-			AudioStream
+			AudioStream,
+			Camera2D
 		};
 
 		struct GameObjectHandle

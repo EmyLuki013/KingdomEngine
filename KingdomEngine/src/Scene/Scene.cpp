@@ -1,8 +1,10 @@
 #include "KingdomEngine/Scene/Scene.h"
 #include "KingdomEngine/Scene/AudioStreamComponent.h"
+#include "KingdomEngine/Scene/Camera2DComponent.h"
 #include "KingdomEngine/Scene/LabelComponent.h"
 #include "KingdomEngine/Scene/ScriptComponent.h"
 #include "KingdomEngine/Scene/SpriteComponent.h"
+#include "KingdomEngine/Core/Log.h"
 
 #include <algorithm>
 #include <cmath>
@@ -22,7 +24,7 @@ namespace KE
 	namespace
 	{
 		constexpr const char* SceneFormat = "KingdomEngineScene";
-		constexpr unsigned SceneFormatVersion = 11;
+		constexpr unsigned SceneFormatVersion = 12;
 		constexpr unsigned ComponentSceneFormatVersion = 2;
 		constexpr unsigned ScriptSceneFormatVersion = 3;
 		constexpr unsigned LabelSceneFormatVersion = 4;
@@ -34,6 +36,7 @@ namespace KE
 		constexpr unsigned SpriteSheetStartFrameSceneFormatVersion = 9;
 		constexpr unsigned SpriteFlipSceneFormatVersion = 10;
 		constexpr unsigned AudioStreamPlaybackModeSceneFormatVersion = 11;
+		constexpr unsigned Camera2DSceneFormatVersion = 12;
 		constexpr unsigned LegacySceneFormatVersion = 1;
 		constexpr unsigned MaxHierarchyDepth = 256;
 
@@ -85,6 +88,20 @@ namespace KE
 					WriteVector3(writer, "position", transform->position);
 					WriteVector3(writer, "rotation", transform->rotation);
 					WriteVector3(writer, "scale", transform->scale);
+					writer.EndObject();
+				}
+				else if (const Camera2DComponent* camera =
+					dynamic_cast<const Camera2DComponent*>(component.get()))
+				{
+					writer.StartObject();
+					writer.Key("type");
+					writer.String("Camera2D");
+					writer.Key("enabled");
+					writer.Bool(camera->IsEnabled());
+					writer.Key("current");
+					writer.Bool(camera->IsCurrent());
+					writer.Key("zoom");
+					writer.Double(camera->GetZoom());
 					writer.EndObject();
 				}
 				else if (const SpriteComponent* sprite = dynamic_cast<const SpriteComponent*>(component.get()))
@@ -336,7 +353,18 @@ namespace KE
 				if (dynamic_cast<const Transform*>(component.get()))
 					continue;
 
-				if (const SpriteComponent* sourceSprite =
+				if (const Camera2DComponent* sourceCamera =
+					dynamic_cast<const Camera2DComponent*>(component.get()))
+				{
+					Camera2DComponent* targetCamera =
+						clone->AddComponent<Camera2DComponent>();
+					targetCamera->SetZoom(sourceCamera->GetZoom());
+					targetCamera->SetEnabled(sourceCamera->IsEnabled());
+					if (&sourceScene != this && sourceCamera->IsCurrent() &&
+						!GetCurrentCamera())
+						targetCamera->SetCurrent(true);
+				}
+				else if (const SpriteComponent* sourceSprite =
 					dynamic_cast<const SpriteComponent*>(component.get()))
 				{
 					SpriteComponent* targetSprite = clone->AddComponent<SpriteComponent>();
@@ -444,6 +472,73 @@ namespace KE
 	const GameObject* Scene::FindObject(ObjectId objectId) const
 	{
 		return FindInTree(roots, objectId);
+	}
+
+	Camera2DComponent* Scene::GetCurrentCamera()
+	{
+		return const_cast<Camera2DComponent*>(
+			static_cast<const Scene*>(this)->GetCurrentCamera());
+	}
+
+	const Camera2DComponent* Scene::GetCurrentCamera() const
+	{
+		auto findCamera = [&](auto&& self,
+			const std::vector<std::unique_ptr<GameObject>>& objects) -> const Camera2DComponent*
+		{
+			for (const auto& object : objects)
+			{
+				if (!object->IsActive())
+					continue;
+
+				if (const Camera2DComponent* camera =
+					object->GetComponent<Camera2DComponent>())
+				{
+					if (camera->IsEnabled() && camera->IsCurrent())
+						return camera;
+				}
+				if (const Camera2DComponent* childCamera = self(self, object->children))
+					return childCamera;
+			}
+			return nullptr;
+		};
+		return findCamera(findCamera, roots);
+	}
+
+	void Scene::SetCurrentCamera(Camera2DComponent* camera)
+	{
+		if (camera)
+		{
+			GameObject* object = camera->GetGameObject();
+			if (!object || object->GetScene() != this ||
+				FindObject(object->GetId()) != object)
+			{
+				LOG_WARN("Ignoring Camera2D selection from another scene");
+				return;
+			}
+		}
+
+		bool changed = false;
+		auto updateCameras = [&](auto&& self,
+			std::vector<std::unique_ptr<GameObject>>& objects) -> void
+		{
+			for (const auto& object : objects)
+			{
+				if (Camera2DComponent* existing =
+					object->GetComponent<Camera2DComponent>())
+				{
+					const bool shouldBeCurrent = existing == camera;
+					if (existing->IsCurrent() != shouldBeCurrent)
+					{
+						existing->SetCurrentUnchecked(shouldBeCurrent);
+						changed = true;
+					}
+				}
+				self(self, object->children);
+			}
+		};
+		updateCameras(updateCameras, roots);
+		if (changed)
+			MarkDirty();
 	}
 
 	bool Scene::GetSiblingIndex(ObjectId objectId, std::size_t& index) const
@@ -647,6 +742,7 @@ namespace KE
 			else
 			{
 				bool hasTransform = false;
+				bool hasCamera = false;
 				bool hasSprite = false;
 				bool hasScript = false;
 				bool hasLabel = false;
@@ -677,6 +773,35 @@ namespace KE
 							!ReadVector3(component, "scale", transform->scale, error))
 							return false;
 						transform->SetEnabled(component["enabled"].GetBool());
+					}
+					else if (type == "Camera2D" &&
+						formatVersion >= Camera2DSceneFormatVersion)
+					{
+						if (hasCamera ||
+							!component.HasMember("current") ||
+							!component["current"].IsBool() ||
+							!component.HasMember("zoom") ||
+							!component["zoom"].IsNumber())
+						{
+							error = "Scene Camera2D component has missing or invalid fields";
+							return false;
+						}
+
+						const double zoomValue = component["zoom"].GetDouble();
+						const float zoom = static_cast<float>(zoomValue);
+						if (!std::isfinite(zoomValue) || !std::isfinite(zoom) ||
+							zoom < 0.05f || zoom > 50.0f)
+						{
+							error = "Scene Camera2D zoom must be between 0.05 and 50";
+							return false;
+						}
+
+						hasCamera = true;
+						Camera2DComponent* camera =
+							object->AddComponent<Camera2DComponent>();
+						camera->SetZoom(zoom);
+						camera->SetEnabled(component["enabled"].GetBool());
+						camera->SetCurrentUnchecked(component["current"].GetBool());
 					}
 					else if (type == "Sprite")
 					{
@@ -915,6 +1040,26 @@ namespace KE
 			if (!readObject(object, nullptr, 0, readObject))
 				return nullptr;
 		}
+
+		Camera2DComponent* firstCurrentCamera = nullptr;
+		auto findCurrentCamera = [&](auto&& self,
+			std::vector<std::unique_ptr<GameObject>>& objects) -> void
+		{
+			for (const auto& object : objects)
+			{
+				if (!firstCurrentCamera)
+				{
+					Camera2DComponent* camera =
+						object->GetComponent<Camera2DComponent>();
+					if (camera && camera->IsCurrent())
+						firstCurrentCamera = camera;
+				}
+				self(self, object->children);
+			}
+		};
+		findCurrentCamera(findCurrentCamera, scene->roots);
+		if (firstCurrentCamera)
+			scene->SetCurrentCamera(firstCurrentCamera);
 
 		scene->dirty = false;
 		return scene;

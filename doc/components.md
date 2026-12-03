@@ -1,6 +1,6 @@
 # Componentes
 
-Os componentes adicionam comportamento a um [`GameObject`](../KingdomEngine/include/KingdomEngine/Scene/GameObject.h). No momento, a engine possui `Transform`, `Sprite`, `Label`, `AudioStream` e `Script`.
+Os componentes adicionam comportamento a um [`GameObject`](../KingdomEngine/include/KingdomEngine/Scene/GameObject.h). No momento, a engine possui `Transform`, `Camera2D`, `Sprite`, `Label`, `AudioStream` e `Script`.
 
 ## Regras gerais
 
@@ -8,7 +8,7 @@ Os componentes adicionam comportamento a um [`GameObject`](../KingdomEngine/incl
 - `GameObject::AddComponent<T>()` devolve o componente existente se já houver um daquele tipo; não cria duplicatas.
 - Componentes com `Enabled` desligado não recebem `Update`, `PrepareRender` nem `Render`.
 - Desativar o GameObject também interrompe a atualização e renderização dos filhos.
-- `Transform`, `Sprite`, `Label`, `AudioStream` e `Script` são os tipos serializados no arquivo de cena atual.
+- `Transform`, `Camera2D`, `Sprite`, `Label`, `AudioStream` e `Script` são os tipos serializados no arquivo de cena atual.
 
 ## Transform
 
@@ -23,6 +23,20 @@ Define a transformação local do GameObject:
 A matriz local é composta por translação, rotações X/Y/Z e escala. Na hierarquia, a matriz mundial combina a matriz do pai com a matriz local do objeto. Desabilitar o Transform faz a renderização usar uma matriz local identidade, sem remover os outros componentes do objeto.
 
 No editor, os valores são alterados no painel Properties. Em C++, as propriedades são campos `glm::vec3` públicos de [`Transform`](../KingdomEngine/include/KingdomEngine/Scene/Transform.h).
+
+## Camera2D
+
+[`Camera2DComponent`](../KingdomEngine/include/KingdomEngine/Scene/Camera2DComponent.h) define o enquadramento ortográfico usado durante a execução. A posição e a rotação Z vêm do Transform do próprio GameObject e dos seus pais.
+
+- **Current** seleciona a câmera ativa da cena. Só uma câmera pode estar selecionada por vez.
+- **Zoom** controla o enquadramento: `1` mantém o tamanho padrão da cena; valores maiores aproximam e menores afastam.
+- A câmera precisa estar habilitada, marcada como Current e em um GameObject ativo para ser usada.
+- Se não houver câmera ativa, a execução mantém o enquadramento padrão existente, centrado na origem.
+- A câmera do editor permanece independente: mover ou aplicar zoom no painel Viewport não altera a câmera de jogo.
+- O estado Current, Enabled e Zoom é salvo no arquivo da cena. Cenas antigas sem Camera2D continuam válidas.
+- Scripts Lua podem acessar a câmera com `self:get_component(Component.Camera2D)` e consultar ou alterar `is_current`, `set_current`, `get_zoom` e `set_zoom`.
+
+No editor, adicione **Camera 2D** pelo menu **Add Component**, marque **Current** para ativá-la e ajuste o Zoom. Uma câmera adicionada pelo painel Properties é ativada automaticamente.
 
 ## Sprite
 

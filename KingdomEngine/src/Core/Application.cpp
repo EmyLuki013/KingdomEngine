@@ -268,16 +268,22 @@ namespace KE
 					scene->Update(deltaTime);
 
 				const bool useEditorCamera = !isGameApplication && !runtimeScene;
-				const float viewHeight = useEditorCamera ? 10.0f / sceneViewZoom : 10.0f;
 				const float aspect = sceneViewportWidth / sceneViewportHeight;
-				const float halfHeight = viewHeight * 0.5f;
+				const Camera2DComponent* gameCamera =
+					useEditorCamera ? nullptr : scene->GetCurrentCamera();
+				const float zoom = useEditorCamera ? sceneViewZoom :
+					(gameCamera ? gameCamera->GetZoom() : 1.0f);
+				const float halfHeight = 5.0f / zoom;
 				const float halfWidth = halfHeight * aspect;
-				const glm::mat4 viewProjection = glm::ortho(
-					(useEditorCamera ? sceneViewCenterX : 0.0f) - halfWidth,
-					(useEditorCamera ? sceneViewCenterX : 0.0f) + halfWidth,
-					(useEditorCamera ? sceneViewCenterY : 0.0f) - halfHeight,
-					(useEditorCamera ? sceneViewCenterY : 0.0f) + halfHeight,
+				const float centerX = useEditorCamera ? sceneViewCenterX : 0.0f;
+				const float centerY = useEditorCamera ? sceneViewCenterY : 0.0f;
+				const glm::mat4 projection = glm::ortho(
+					centerX - halfWidth, centerX + halfWidth,
+					centerY - halfHeight, centerY + halfHeight,
 					-100.0f, 100.0f);
+				const glm::mat4 view = useEditorCamera || !gameCamera
+					? glm::mat4(1.0f) : gameCamera->GetViewMatrix();
+				const glm::mat4 viewProjection = projection * view;
 				scene->Render(viewProjection);
 			}
 			Renderer::GetFramebuffer().Unbind();

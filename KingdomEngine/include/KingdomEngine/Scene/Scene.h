@@ -9,6 +9,8 @@
 
 namespace KE
 {
+	class Camera2DComponent;
+
 	class Scene
 	{
 	public:
@@ -33,6 +35,9 @@ namespace KE
 		GameObject* FindObject(ObjectId objectId);
 		const GameObject* FindObject(ObjectId objectId) const;
 		GameObject* FindObjectByName(const std::string& objectName);
+		Camera2DComponent* GetCurrentCamera();
+		const Camera2DComponent* GetCurrentCamera() const;
+		void SetCurrentCamera(Camera2DComponent* camera);
 		bool GetSiblingIndex(ObjectId objectId, std::size_t& index) const;
 		bool SetSiblingIndex(ObjectId objectId, std::size_t index);
 		const std::vector<std::unique_ptr<GameObject>>& GetRootObjects() const { return roots; }

@@ -1,6 +1,7 @@
 #include "LuaBindings.h"
 
 #include "KingdomEngine/Scene/AudioStreamComponent.h"
+#include "KingdomEngine/Scene/Camera2DComponent.h"
 #include "KingdomEngine/Scene/Component.h"
 #include "KingdomEngine/Scene/LabelComponent.h"
 #include "KingdomEngine/Scene/Scene.h"
@@ -460,6 +461,38 @@ namespace KE
 			return 0;
 		}
 
+		int LuaCamera2DIsCurrent(lua_State* state)
+		{
+			Camera2DComponent* camera = ResolveTypedComponent<Camera2DComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Camera2D);
+			lua_pushboolean(state, camera->IsCurrent());
+			return 1;
+		}
+
+		int LuaCamera2DSetCurrent(lua_State* state)
+		{
+			Camera2DComponent* camera = ResolveTypedComponent<Camera2DComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Camera2D);
+			camera->SetCurrent(lua_toboolean(state, 2) != 0);
+			return 0;
+		}
+
+		int LuaCamera2DGetZoom(lua_State* state)
+		{
+			Camera2DComponent* camera = ResolveTypedComponent<Camera2DComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Camera2D);
+			lua_pushnumber(state, camera->GetZoom());
+			return 1;
+		}
+
+		int LuaCamera2DSetZoom(lua_State* state)
+		{
+			Camera2DComponent* camera = ResolveTypedComponent<Camera2DComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Camera2D);
+			camera->SetZoom(static_cast<float>(luaL_checknumber(state, 2)));
+			return 0;
+		}
+
 		}
 
 		void RegisterComponentBindings(lua_State* state)
@@ -520,6 +553,10 @@ namespace KE
 					{ "is_playing", LuaAudioIsPlaying },
 					{ "play", LuaAudioPlay },
 					{ "stop", LuaAudioStop },
+					{ "is_current", LuaCamera2DIsCurrent },
+					{ "set_current", LuaCamera2DSetCurrent },
+					{ "get_zoom", LuaCamera2DGetZoom },
+					{ "set_zoom", LuaCamera2DSetZoom },
 					{ nullptr, nullptr }
 				};
 				luaL_setfuncs(state, methods, 0);

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "KingdomEngine/Scene/Component.h"
+#include "KingdomEngine/Scene/Camera2DComponent.h"
 #include "KingdomEngine/Scene/Transform.h"
 
 namespace KE
