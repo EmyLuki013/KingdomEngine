@@ -5,6 +5,7 @@
 #include <KingdomEngine/Core/EntryPoint.h>
 #include <KingdomEngine/Core/FontManager.h>
 #include <KingdomEngine/ImGui/ImMenuManager.h>
+#include <KingdomEngine/Renderer/OpenGL/Sprite.h>
 
 #include <cstdint>
 #include <filesystem>

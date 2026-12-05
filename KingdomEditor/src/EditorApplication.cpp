@@ -310,9 +310,15 @@ namespace Editor
         {
             if (ProjectManager::Get().GetLoadedProject())
             {
-                SaveProjectDialog::SetShow();
-                closeAfterSave = true;
-
+				if (SaveProjectDialog::HasUnsavedChanges())
+				{
+					SaveProjectDialog::SetShow();
+					closeAfterSave = true;
+				}
+				else
+				{
+					Quit();
+				}
             }
             else
             {
@@ -368,6 +374,10 @@ namespace Editor
             if (closeAfterSave)
                 Quit();
         }
+		else if (saveProjectResult == KE::DialogResult::Cancel)
+		{
+			closeAfterSave = false;
+		}
 
         ExcludeProjectDialog::Show();
         BuildErrorDialog::Show();

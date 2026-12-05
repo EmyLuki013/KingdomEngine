@@ -4,10 +4,13 @@
 #include <KingdomEngine/Core/Application.h>
 #include <KingdomEngine/ImGui/ImWindow.h>
 #include <KingdomEngine/Scene/GameObject.h>
+#include <KingdomEngine/Scene/Camera2DComponent.h>
+#include <KingdomEngine/Scene/Camera3DComponent.h>
 #include <KingdomEngine/Scene/MeshComponent.h>
 #include <KingdomEngine/Scene/Scene.h>
 #include <KingdomEngine/Scene/SpriteComponent.h>
 #include <KingdomEngine/Scene/Transform.h>
+#include <KingdomEngine/Renderer/OpenGL/TextureManager.h>
 
 #include "KingdomEditor/Project/ProjectManager.h"
 #include "KingdomEditor/Utils/SceneEditorContext.h"
@@ -18,6 +21,7 @@
 #include <cfloat>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/matrix_inverse.hpp>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -92,7 +96,8 @@ namespace Editor
 
 		void OnReady() override
 		{
-
+			cameraIconTexture = KE::TextureManager::GetTexture(
+				KE::Core::ICONS_DIR + "\\CameraIcon.png");
 		}
 
 		void OnRender() override
@@ -198,6 +203,11 @@ namespace Editor
 
 				if (scene)
 				{
+					drawList->PushClipRect(pos, max, true);
+					RenderCameraIcons2D(scene->GetRootObjects(), drawList, pos, available,
+						frameCenterX, frameCenterY, frameZoom);
+					drawList->PopClipRect();
+
 					const ImVec2 viewportMax(pos.x + available.x, pos.y + available.y);
 					const bool hovered = ImGui::IsWindowHovered() &&
 						ImGui::IsMouseHoveringRect(pos, viewportMax);
@@ -212,6 +222,11 @@ namespace Editor
 				RenderGrid3D(drawList, pos, available);
 				if (scene)
 				{
+					drawList->PushClipRect(pos, max, true);
+					RenderCameraIcons3D(scene->GetRootObjects(), drawList, pos, available,
+						GetEditorViewProjection(available));
+					drawList->PopClipRect();
+
 					const ImVec2 viewportMax(pos.x + available.x, pos.y + available.y);
 					const bool hovered = ImGui::IsWindowHovered() &&
 						ImGui::IsMouseHoveringRect(pos, viewportMax);
@@ -231,6 +246,82 @@ namespace Editor
 		}
 
 	private:
+		static constexpr float CameraIconSize = 24.0f;
+		static constexpr float Camera3DIconSize = 36.0f;
+
+		void DrawCameraIcon(ImDrawList* drawList, const ImVec2& center,
+			bool is3D, bool enabled, bool isCurrent) const
+		{
+			if (!cameraIconTexture || cameraIconTexture->GetID() == 0)
+				return;
+
+			const ImU32 color = is3D
+				? IM_COL32(255, 183, 92, enabled ? (isCurrent ? 255 : 200) : 100)
+				: IM_COL32(100, 190, 255, enabled ? (isCurrent ? 255 : 200) : 100);
+			const float iconSize = is3D ? Camera3DIconSize : CameraIconSize;
+			const ImVec2 halfSize(iconSize * 0.5f, iconSize * 0.5f);
+			drawList->AddCircle(center, iconSize * 0.52f,
+				IM_COL32(18, 22, 29, 220), 0, isCurrent ? 2.0f : 1.0f);
+			drawList->AddImage((ImTextureID)cameraIconTexture->GetID(),
+				ImVec2(center.x - halfSize.x, center.y - halfSize.y),
+				ImVec2(center.x + halfSize.x, center.y + halfSize.y),
+				ImVec2(0, 0), ImVec2(1, 1), color);
+		}
+
+		void RenderCameraIcons2D(
+			const std::vector<std::unique_ptr<KE::GameObject>>& objects,
+			ImDrawList* drawList, const ImVec2& viewportPos,
+			const ImVec2& viewportSize, float centerX, float centerY,
+			float currentZoom) const
+		{
+			for (const auto& object : objects)
+			{
+				if (!object->IsActive())
+					continue;
+
+				const glm::vec4 worldPosition = GetWorldTransform(*object) *
+					glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+				const ImVec2 screenPosition = WorldToScreen(worldPosition,
+					viewportPos, viewportSize, centerX, centerY, currentZoom);
+
+				if (const auto* camera = object->GetComponent<KE::Camera2DComponent>())
+					DrawCameraIcon(drawList, screenPosition, false,
+						camera->IsEnabled(), camera->IsCurrent());
+
+				RenderCameraIcons2D(object->GetChildren(), drawList, viewportPos,
+					viewportSize, centerX, centerY, currentZoom);
+			}
+		}
+
+		void RenderCameraIcons3D(
+			const std::vector<std::unique_ptr<KE::GameObject>>& objects,
+			ImDrawList* drawList, const ImVec2& viewportPos,
+			const ImVec2& viewportSize, const glm::mat4& viewProjection) const
+		{
+			for (const auto& object : objects)
+			{
+				if (!object->IsActive())
+					continue;
+
+				const glm::vec4 worldPosition = GetWorldTransform(*object) *
+					glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+				ImVec2 screenPosition;
+				if (ProjectWorldPosition3D(glm::vec3(worldPosition),
+					viewProjection, viewportPos, viewportSize, screenPosition))
+				{
+					if (const auto* camera = object->GetComponent<KE::Camera2DComponent>())
+						DrawCameraIcon(drawList, screenPosition, false,
+							camera->IsEnabled(), camera->IsCurrent());
+					if (const auto* camera = object->GetComponent<KE::Camera3DComponent>())
+						DrawCameraIcon(drawList, screenPosition, true,
+							camera->IsEnabled(), camera->IsCurrent());
+				}
+
+				RenderCameraIcons3D(object->GetChildren(), drawList, viewportPos,
+					viewportSize, viewProjection);
+			}
+		}
+
 		void RenderToolbar(bool isEditingScene, KE::Scene* scene)
 		{
 			ImGui::BeginDisabled(!isEditingScene || !scene);
@@ -1976,6 +2067,7 @@ namespace Editor
 		glm::vec3 dragRotationStartVector;
 		bool dragRotationUsesScreen;
 		float dragRotationScreenSign;
+		std::shared_ptr<KE::Texture> cameraIconTexture;
 		std::string cameraProjectPath;
 		int lastSceneWidth = 0;
 		int lastSceneHeight = 0;

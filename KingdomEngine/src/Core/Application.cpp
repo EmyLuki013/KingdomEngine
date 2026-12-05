@@ -210,12 +210,10 @@ namespace KE
             Renderer::GetMeshShader().LoadShaders(Core::SHADERS_GL3 + "\\mesh.vert", Core::SHADERS_GL3 + "\\mesh.frag");
         }
 
-        sprite.LoadTexture(Core::RESOURCES_DIR + "\\empty.png");
 	}
 
 	void Application::DisableApplication()
 	{
-	    sprite.Delete();
 		DisableImGui();
 		Renderer::GetFramebuffer().Delete();
 		TextureManager::OnContextLost();
@@ -353,7 +351,6 @@ namespace KE
             if (!imguiManager.IsEnabled())
 			{
 				Renderer::GetFramebuffer().Draw(window.properties.width, window.properties.height);
-				sprite.Draw();
 			}
 
 			window.Update();

@@ -36,7 +36,10 @@ namespace Editor
                 {
                     if (ProjectManager::Get().GetLoadedProject())
                     {
-                        SaveProjectDialog::SetShow();
+						if (SaveProjectDialog::HasUnsavedChanges())
+							SaveProjectDialog::SetShow();
+						else
+							SaveProjectDialog::CloseWithoutSaving();
                     }
                     else
                     {
@@ -91,7 +94,10 @@ namespace Editor
 			{
                 if (ProjectManager::Get().GetLoadedProject())
                 {
-                    SaveProjectDialog::SetShow();
+					if (SaveProjectDialog::HasUnsavedChanges())
+						SaveProjectDialog::SetShow();
+					else
+						SaveProjectDialog::CloseWithoutSaving();
                 }
                 else
                 {

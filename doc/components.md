@@ -44,6 +44,7 @@ No editor, os valores são alterados no painel Properties. Em C++, as propriedad
 - A câmera precisa estar habilitada, marcada como Current e em um GameObject ativo para ser usada.
 - Se não houver câmera ativa, a execução mantém o enquadramento padrão existente, centrado na origem.
 - A câmera do editor permanece independente: mover ou aplicar zoom no painel Viewport não altera a câmera de jogo.
+- O Viewport mostra um ícone sobre objetos com Camera2D.
 - O estado Current, Enabled e Zoom é salvo no arquivo da cena. Cenas antigas sem Camera2D continuam válidas.
 - Scripts Lua podem acessar a câmera com `self:get_component(Component.Camera2D)` e consultar ou alterar `is_current`, `set_current`, `get_zoom` e `set_zoom`.
 
@@ -58,6 +59,7 @@ No editor, adicione **Camera 2D** pelo menu **Add Component**, marque **Current*
 - **Near Clip** e **Far Clip** definem os planos de recorte (padrões 0.01 e 10000). O plano próximo deve ser maior que zero e menor que o distante.
 - A Camera3D é usada durante a execução em cenas 3D/Hybrid quando está habilitada, marcada como Current e em um GameObject ativo. Sem uma Camera3D atual, a engine mantém o enquadramento 2D padrão.
 - A câmera de edição do Viewport é independente da Camera3D da cena.
+- O Viewport mostra um ícone sobre objetos com Camera3D; na visualização 3D, o ícone permanece voltado para a câmera do editor.
 - Enabled, Current, FOV e planos de recorte são salvos no arquivo da cena. Cenas anteriores continuam válidas.
 - Lua acessa a câmera com `self:get_component(Component.Camera3D)`; ela oferece `is_current`, `set_current`, `get_field_of_view`, `set_field_of_view`, `get_near_clip_plane`, `set_near_clip_plane`, `get_far_clip_plane` e `set_far_clip_plane`.
 

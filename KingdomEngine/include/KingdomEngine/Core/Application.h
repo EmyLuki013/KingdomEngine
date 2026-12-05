@@ -5,7 +5,6 @@
 #include "KingdomEngine/Core/Log.h"
 #include "kingdomEngine/Core/Window.h"
 #include "KingdomEngine/ImGui/ImGuiManager.h"
-#include "KingdomEngine/Renderer/OpenGL/Sprite.h"
 #include "KingdomEngine/Scene/SceneManager.h"
 
 #include "KingdomEngine/Events/ApplicationEvent.h"
@@ -64,7 +63,6 @@ namespace KE
 		Window window;
 		ImGuiManager& imguiManager;
 		ImGuiEvent imguiEvent;
-		Sprite sprite;
 		SceneManager sceneManager;
 		std::unique_ptr<Scene> runtimeScene;
 		float sceneViewportWidth = 1.0f;

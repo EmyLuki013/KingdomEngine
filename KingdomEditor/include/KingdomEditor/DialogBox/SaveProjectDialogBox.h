@@ -7,6 +7,8 @@
 #include <KingdomEngine/Core/Log.h>
 
 #include "KingdomEditor/Project/ProjectManager.h"
+#include "KingdomEditor/ImWindows/CodeEditorWindow.h"
+#include "KingdomEditor/ImWindows/ProjectConfigWindow.h"
 #include "KingdomEditor/Utils/SceneFileUtils.h"
 
 namespace Editor
@@ -33,7 +35,35 @@ namespace Editor
                 {
                     Project* project = ProjectManager::Get().GetLoadedProject();
                     KE::Application* application = KE::Application::GetInstance();
-                    if (project && application)
+                    if (!project || !application)
+                    {
+                        LOG_ERROR("Could not save changes: the project or application is unavailable");
+                        showing = false;
+                        return KE::DialogResult::Cancel;
+                    }
+
+                    KE::ImWindowManager& windowManager = KE::ImWindowManager::Get();
+                    auto* codeEditor = dynamic_cast<CodeEditorWindow*>(
+                        windowManager.GetWindow("Code Editor"));
+                    if (codeEditor && codeEditor->HasUnsavedChanges() &&
+                        !codeEditor->SaveFile())
+                    {
+                        LOG_ERROR("Could not save the modified code file");
+                        showing = false;
+                        return KE::DialogResult::Cancel;
+                    }
+
+                    auto* projectConfig = dynamic_cast<ProjectConfigWindow*>(
+                        windowManager.GetWindow("Project Configuration"));
+                    if (projectConfig && projectConfig->HasUnsavedChanges() &&
+                        !projectConfig->SaveChanges())
+                    {
+                        showing = false;
+                        return KE::DialogResult::Cancel;
+                    }
+
+                    KE::Scene* scene = application->GetSceneManager().GetActiveScene();
+                    if (scene && scene->IsDirty())
                     {
                         std::string error;
                         if (!SceneFileUtils::SaveActiveScene(application->GetSceneManager(),
@@ -43,7 +73,13 @@ namespace Editor
                             showing = false;
                             return KE::DialogResult::Cancel;
                         }
-                        project->SaveKepFile();
+                    }
+
+                    if (!project->SaveKepFile())
+                    {
+                        LOG_ERROR("Could not save project file: " + project->properties.kepFile);
+                        showing = false;
+                        return KE::DialogResult::Cancel;
                     }
                     ProjectManager::Get().UnloadProject();
                     showing = false;
@@ -51,11 +87,8 @@ namespace Editor
                     break;
                 }
                 case KE::DialogResult::DontSave:
-                    if (KE::Application* application = KE::Application::GetInstance())
-                        application->GetSceneManager().CreateScene("Untitled");
-                    ProjectManager::Get().UnloadProject();
+                    CloseWithoutSaving();
                     showing = false;
-                    SET_IM_WINDOW_VISIBLE("Projects", true);
                     break;
                 case KE::DialogResult::Cancel:
                     showing = false;
@@ -73,6 +106,29 @@ namespace Editor
         static void SetShow()
         {
             showing = true;
+        }
+
+        static bool HasUnsavedChanges()
+        {
+            KE::Application* application = KE::Application::GetInstance();
+            const KE::Scene* scene = application
+                ? application->GetSceneManager().GetActiveScene() : nullptr;
+            KE::ImWindowManager& windowManager = KE::ImWindowManager::Get();
+            auto* codeEditor = dynamic_cast<CodeEditorWindow*>(
+                windowManager.GetWindow("Code Editor"));
+            auto* projectConfig = dynamic_cast<ProjectConfigWindow*>(
+                windowManager.GetWindow("Project Configuration"));
+            return (scene && scene->IsDirty()) ||
+                (codeEditor && codeEditor->HasUnsavedChanges()) ||
+                (projectConfig && projectConfig->HasUnsavedChanges());
+        }
+
+        static void CloseWithoutSaving()
+        {
+            if (KE::Application* application = KE::Application::GetInstance())
+                application->GetSceneManager().CreateScene("Untitled");
+            ProjectManager::Get().UnloadProject();
+            SET_IM_WINDOW_VISIBLE("Projects", true);
         }
 
         static bool IsShowing() { return showing; }

@@ -1,6 +1,11 @@
 # KingdomEngine
 A game engine!
 
+## Code Lines
+- Editor: 7401 lines
+- Engine: 9114 lines
+- Total: 16515 lines
+
 ## Prerequisites
 - Windows 10/11;
 - OpenGL 2/3
