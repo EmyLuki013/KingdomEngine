@@ -199,7 +199,7 @@ namespace Editor
 				drawList->AddText(
 					ImVec2(pos.x + 12.0f, pos.y + 28.0f),
 					IM_COL32(170, 180, 195, 220),
-					"3D models and transform gizmos are not available yet");
+					"Mesh Cube is supported; other models and 3D gizmos are not available yet");
 			}
 			ImGui::Dummy(available);
 		}

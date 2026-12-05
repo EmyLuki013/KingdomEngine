@@ -14,6 +14,7 @@
 #include <KingdomEngine/Scene/GameObject.h>
 #include <KingdomEngine/Scene/AudioStreamComponent.h>
 #include <KingdomEngine/Scene/LabelComponent.h>
+#include <KingdomEngine/Scene/MeshComponent.h>
 #include <KingdomEngine/Scene/SpriteComponent.h>
 #include <KingdomEngine/Scene/ScriptComponent.h>
 #include <KingdomEngine/Scene/Scene.h>

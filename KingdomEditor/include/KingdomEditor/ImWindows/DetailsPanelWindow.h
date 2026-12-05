@@ -7,6 +7,7 @@
 #include <KingdomEngine/Scene/Camera2DComponent.h>
 #include <KingdomEngine/Scene/Scene.h>
 #include <KingdomEngine/Scene/LabelComponent.h>
+#include <KingdomEngine/Scene/MeshComponent.h>
 #include <KingdomEngine/Scene/ScriptComponent.h>
 #include <KingdomEngine/Scene/SpriteComponent.h>
 
@@ -131,6 +132,7 @@ namespace Editor
 			KE::LabelComponent* label = object->GetComponent<KE::LabelComponent>();
 			KE::AudioStreamComponent* audioStream = object->GetComponent<KE::AudioStreamComponent>();
 			KE::Camera2DComponent* camera = object->GetComponent<KE::Camera2DComponent>();
+			KE::MeshComponent* mesh = object->GetComponent<KE::MeshComponent>();
 			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.42f, 0.72f, 1.0f));
 			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.20f, 0.50f, 0.82f, 1.0f));
 			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.35f, 0.64f, 1.0f));
@@ -141,6 +143,8 @@ namespace Editor
 			if (ImGui::BeginPopup("AddComponentPopup"))
 			{
 				ImGui::MenuItem("Transform (required)", nullptr, true, false);
+				if (ImGui::MenuItem("Mesh", nullptr, false, mesh == nullptr))
+					mesh = object->AddComponent<KE::MeshComponent>();
 				if (ImGui::MenuItem("Sprite", nullptr, false, sprite == nullptr))
 					sprite = object->AddComponent<KE::SpriteComponent>();
 				if (ImGui::MenuItem("Lua Script", nullptr, false, script == nullptr))
@@ -399,6 +403,24 @@ namespace Editor
 					autoPlay ? "Auto Play on start" : "Stopped");
 				if (ImGui::Button("Remove AudioStream"))
 					object->RemoveComponent<KE::AudioStreamComponent>();
+			}
+
+			if (mesh)
+			{
+				if (camera || sprite || script || label || audioStream)
+					ImGui::Separator();
+				ImGui::TextUnformatted("Mesh Component");
+				bool meshEnabled = mesh->IsEnabled();
+				if (ImGui::Checkbox("Enabled##Mesh", &meshEnabled))
+					mesh->SetEnabled(meshEnabled);
+				ImGui::TextDisabled("Primitive: Cube");
+				glm::vec3 meshColor = mesh->GetColor();
+				if (ImGui::ColorEdit3("Color##Mesh", &meshColor.x))
+					mesh->SetColor(meshColor);
+				if (ImGui::Button("Remove Mesh"))
+					object->RemoveComponent<KE::MeshComponent>();
+				if (scene && scene->GetMode() == KE::SceneMode::TwoD)
+					ImGui::TextDisabled("Switch the scene to 3D or Hybrid to view this mesh");
 			}
 		}
 

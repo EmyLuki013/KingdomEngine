@@ -72,7 +72,7 @@ namespace KE
 		float sceneViewCenterX = 0.0f;
 		float sceneViewCenterY = 0.0f;
 		float sceneViewZoom = 1.0f;
-		glm::vec3 sceneViewCameraPosition{ 0.0f, -6.0f, 10.4f };
+		glm::vec3 sceneViewCameraPosition{ 0.0f, 10.4f, 6.0f };
 		glm::vec3 sceneViewCameraTarget{ 0.0f };
 	};
 

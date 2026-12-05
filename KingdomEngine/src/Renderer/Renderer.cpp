@@ -28,6 +28,7 @@ namespace KE
 	Color Renderer::clearColor;
 	Framebuffer Renderer::framebuffer;
 	Shader Renderer::defaultShader;
+	Shader Renderer::meshShader;
 
 	void Renderer::Init()
 	{

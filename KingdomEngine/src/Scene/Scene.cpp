@@ -2,6 +2,7 @@
 #include "KingdomEngine/Scene/AudioStreamComponent.h"
 #include "KingdomEngine/Scene/Camera2DComponent.h"
 #include "KingdomEngine/Scene/LabelComponent.h"
+#include "KingdomEngine/Scene/MeshComponent.h"
 #include "KingdomEngine/Scene/ScriptComponent.h"
 #include "KingdomEngine/Scene/SpriteComponent.h"
 #include "KingdomEngine/Core/Log.h"
@@ -24,7 +25,7 @@ namespace KE
 	namespace
 	{
 		constexpr const char* SceneFormat = "KingdomEngineScene";
-		constexpr unsigned SceneFormatVersion = 13;
+		constexpr unsigned SceneFormatVersion = 14;
 		constexpr unsigned ComponentSceneFormatVersion = 2;
 		constexpr unsigned ScriptSceneFormatVersion = 3;
 		constexpr unsigned LabelSceneFormatVersion = 4;
@@ -38,6 +39,7 @@ namespace KE
 		constexpr unsigned AudioStreamPlaybackModeSceneFormatVersion = 11;
 		constexpr unsigned Camera2DSceneFormatVersion = 12;
 		constexpr unsigned SceneModeFormatVersion = 13;
+		constexpr unsigned MeshSceneFormatVersion = 14;
 		constexpr unsigned LegacySceneFormatVersion = 1;
 		constexpr unsigned MaxHierarchyDepth = 256;
 
@@ -103,6 +105,17 @@ namespace KE
 					writer.Bool(camera->IsCurrent());
 					writer.Key("zoom");
 					writer.Double(camera->GetZoom());
+					writer.EndObject();
+				}
+				else if (const MeshComponent* mesh =
+					dynamic_cast<const MeshComponent*>(component.get()))
+				{
+					writer.StartObject();
+					writer.Key("type");
+					writer.String("Mesh");
+					writer.Key("enabled");
+					writer.Bool(mesh->IsEnabled());
+					WriteVector3(writer, "color", mesh->GetColor());
 					writer.EndObject();
 				}
 				else if (const SpriteComponent* sprite = dynamic_cast<const SpriteComponent*>(component.get()))
@@ -381,6 +394,13 @@ namespace KE
 					if (&sourceScene != this && sourceCamera->IsCurrent() &&
 						!GetCurrentCamera())
 						targetCamera->SetCurrent(true);
+				}
+				else if (const MeshComponent* sourceMesh =
+					dynamic_cast<const MeshComponent*>(component.get()))
+				{
+					MeshComponent* targetMesh = clone->AddComponent<MeshComponent>();
+					targetMesh->SetColor(sourceMesh->GetColor());
+					targetMesh->SetEnabled(sourceMesh->IsEnabled());
 				}
 				else if (const SpriteComponent* sourceSprite =
 					dynamic_cast<const SpriteComponent*>(component.get()))
@@ -803,6 +823,7 @@ namespace KE
 			{
 				bool hasTransform = false;
 				bool hasCamera = false;
+				bool hasMesh = false;
 				bool hasSprite = false;
 				bool hasScript = false;
 				bool hasLabel = false;
@@ -862,6 +883,31 @@ namespace KE
 						camera->SetZoom(zoom);
 						camera->SetEnabled(component["enabled"].GetBool());
 						camera->SetCurrentUnchecked(component["current"].GetBool());
+					}
+					else if (type == "Mesh" &&
+						formatVersion >= MeshSceneFormatVersion)
+					{
+						if (hasMesh)
+						{
+							error = "Scene object contains more than one Mesh component";
+							return false;
+						}
+
+						glm::vec3 color;
+						if (!ReadVector3(component, "color", color, error))
+							return false;
+						if (color.x < 0.0f || color.x > 1.0f ||
+							color.y < 0.0f || color.y > 1.0f ||
+							color.z < 0.0f || color.z > 1.0f)
+						{
+							error = "Scene Mesh color values must be between 0 and 1";
+							return false;
+						}
+
+						hasMesh = true;
+						MeshComponent* mesh = object->AddComponent<MeshComponent>();
+						mesh->SetColor(color);
+						mesh->SetEnabled(component["enabled"].GetBool());
 					}
 					else if (type == "Sprite")
 					{

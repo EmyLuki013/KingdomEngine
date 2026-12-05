@@ -5,5 +5,8 @@ uniform sampler2D texture1;
 
 void main()
 {
-    gl_FragColor = texture2D(texture1, TexCoord);
+    vec4 color = texture2D(texture1, TexCoord);
+    if (color.a <= 0.0)
+        discard;
+    gl_FragColor = color;
 }

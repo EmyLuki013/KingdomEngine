@@ -201,10 +201,12 @@ namespace KE
         if (Renderer::GetVersion().glVersion == GLVersion::OpenGL2)
         {
             Renderer::GetDefaultShader().LoadShaders(Core::SHADERS_GL2 + "\\sprite.vert", Core::SHADERS_GL2 + "\\sprite.frag");
+            Renderer::GetMeshShader().LoadShaders(Core::SHADERS_GL2 + "\\mesh.vert", Core::SHADERS_GL2 + "\\mesh.frag");
         }
         else if (Renderer::GetVersion().glVersion == GLVersion::OpenGL3)
         {
             Renderer::GetDefaultShader().LoadShaders(Core::SHADERS_GL3 + "\\sprite.vert", Core::SHADERS_GL3 + "\\sprite.frag");
+            Renderer::GetMeshShader().LoadShaders(Core::SHADERS_GL3 + "\\mesh.vert", Core::SHADERS_GL3 + "\\mesh.frag");
         }
 
         sprite.LoadTexture(Core::RESOURCES_DIR + "\\empty.png");

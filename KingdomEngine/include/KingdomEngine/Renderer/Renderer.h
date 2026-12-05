@@ -43,6 +43,7 @@ namespace KE
 
 		static Framebuffer& GetFramebuffer() { return framebuffer; }
 		static Shader& GetDefaultShader() { return defaultShader; }
+		static Shader& GetMeshShader() { return meshShader; }
 
 	private:
 		static OpenGLVersion version;
@@ -51,6 +52,7 @@ namespace KE
 		static Color clearColor;
 		static Framebuffer framebuffer;
 		static Shader defaultShader;
+		static Shader meshShader;
 	};
 }
 
