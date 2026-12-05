@@ -7,7 +7,8 @@ Os componentes adicionam comportamento a um [`GameObject`](../KingdomEngine/incl
 Cada cena pode ser marcada como **2D**, **3D** ou **Hybrid** no seletor da barra de ferramentas do Viewport. Cenas novas começam em 2D; arquivos de cena antigos sem o campo `mode` também são carregados como 2D.
 
 - O modo 2D preserva a câmera ortográfica, grade e ferramentas 2D do editor.
-- Os modos 3D e Hybrid habilitam uma câmera de editor em perspectiva, com órbita pelo botão direito, pan pelo botão do meio e zoom pela roda do mouse. A câmera navega ao redor da origem; mudar a câmera do editor não altera objetos nem a câmera de jogo.
+- Os modos 3D e Hybrid habilitam uma câmera de editor em perspectiva, com órbita pelo botão direito, pan pelo botão do meio ou Ctrl + botão direito, e zoom pela roda do mouse. A câmera navega ao redor da origem; mudar a câmera do editor não altera objetos nem a câmera de jogo.
+- Nos modos 3D e Hybrid, o Viewport exibe um grid em perspectiva no plano XZ (Y = 0), com os eixos X e Z destacados. O grid é uma indicação visual do editor e não faz parte da cena em runtime.
 - O modo é serializado no arquivo da cena. Nesta etapa ele controla a visualização de edição: modelos 3D, gizmos 3D e uma câmera 3D de runtime ainda não estão implementados. Sprite e Label continuam disponíveis e são projetados pela câmera do editor.
 
 ## Regras gerais

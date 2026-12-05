@@ -54,6 +54,7 @@ namespace Editor
 			, editorCameraDistance(12.0f)
 			, isOrbiting3D(false)
 			, isPanning3D(false)
+			, isCtrlPanning3D(false)
 			, isPanning(false)
 			, cameraManuallyAdjusted(false)
 			, activeTool(GizmoMode::Translate)
@@ -141,12 +142,14 @@ namespace Editor
 				UpdateCamera(pos, available);
 				isOrbiting3D = false;
 				isPanning3D = false;
+				isCtrlPanning3D = false;
 			}
 			else
 			{
 				isPanning = false;
 				isOrbiting3D = false;
 				isPanning3D = false;
+				isCtrlPanning3D = false;
 			}
 			if (application)
 			{
@@ -188,10 +191,11 @@ namespace Editor
 			}
 			else if (isEditingScene && is3DEditorView)
 			{
+				RenderGrid3D(drawList, pos, available);
 				drawList->AddText(
 					ImVec2(pos.x + 12.0f, pos.y + 10.0f),
 					IM_COL32(225, 230, 238, 230),
-					"Right-drag: orbit   Middle-drag: pan   Wheel: zoom");
+					"Right-drag: orbit   Ctrl+right/middle-drag: pan   Wheel: zoom");
 				drawList->AddText(
 					ImVec2(pos.x + 12.0f, pos.y + 28.0f),
 					IM_COL32(170, 180, 195, 220),
@@ -852,8 +856,8 @@ namespace Editor
 			const float horizontalDistance = editorCameraDistance * std::cos(pitch);
 			return editorCameraTarget + glm::vec3(
 				horizontalDistance * std::cos(yaw),
-				horizontalDistance * std::sin(yaw),
-				editorCameraDistance * std::sin(pitch));
+				editorCameraDistance * std::sin(pitch),
+				-horizontalDistance * std::sin(yaw));
 		}
 
 		void UpdateCamera3D(const ImVec2& viewportPos, const ImVec2& viewportSize)
@@ -866,7 +870,12 @@ namespace Editor
 				ImGui::IsMouseHoveringRect(viewportPos, viewportMax);
 
 			if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
-				isOrbiting3D = true;
+			{
+				if (io.KeyCtrl)
+					isCtrlPanning3D = true;
+				else
+					isOrbiting3D = true;
+			}
 			if (isOrbiting3D && ImGui::IsMouseDown(ImGuiMouseButton_Right))
 			{
 				editorCameraYaw += io.MouseDelta.x * 0.25f;
@@ -878,12 +887,15 @@ namespace Editor
 
 			if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
 				isPanning3D = true;
-			if (isPanning3D && ImGui::IsMouseDown(ImGuiMouseButton_Middle))
+			const bool isPanningWithMouse =
+				(isPanning3D && ImGui::IsMouseDown(ImGuiMouseButton_Middle)) ||
+				(isCtrlPanning3D && ImGui::IsMouseDown(ImGuiMouseButton_Right));
+			if (isPanningWithMouse)
 			{
 				const glm::vec3 position = GetEditorCameraPosition();
 				const glm::vec3 forward = glm::normalize(editorCameraTarget - position);
 				const glm::vec3 right = glm::normalize(
-					glm::cross(forward, glm::vec3(0.0f, 0.0f, 1.0f)));
+					glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f)));
 				const glm::vec3 cameraUp = glm::normalize(glm::cross(right, forward));
 				const float worldPerPixel = 2.0f * editorCameraDistance *
 					std::tan(glm::radians(30.0f)) / viewportSize.y;
@@ -891,7 +903,10 @@ namespace Editor
 					cameraUp * io.MouseDelta.y) * worldPerPixel;
 			}
 			else
+			{
 				isPanning3D = false;
+				isCtrlPanning3D = false;
+			}
 
 			if (hovered && io.MouseWheel != 0.0f)
 			{
@@ -972,6 +987,123 @@ namespace Editor
 			drawList->PopClipRect();
 		}
 
+		void RenderGrid3D(ImDrawList* drawList, const ImVec2& viewportPos,
+			const ImVec2& viewportSize) const
+		{
+			const float aspect = viewportSize.x / viewportSize.y;
+			const glm::mat4 projection = glm::perspective(
+				glm::radians(60.0f), aspect, 0.01f, 10000.0f);
+			const glm::mat4 view = glm::lookAt(
+				GetEditorCameraPosition(), editorCameraTarget,
+				glm::vec3(0.0f, 1.0f, 0.0f));
+			const glm::mat4 viewProjection = projection * view;
+			const float spacing = GetGridSpacing(editorCameraDistance * 1.2f);
+			const float radius = editorCameraDistance * 3.0f;
+			const int lineCount = std::clamp(
+				static_cast<int>(std::ceil(radius / spacing)), 1, 80);
+			const float centerX = std::floor(editorCameraTarget.x / spacing);
+			const float centerZ = std::floor(editorCameraTarget.z / spacing);
+			const float minX = editorCameraTarget.x - radius;
+			const float maxX = editorCameraTarget.x + radius;
+			const float minZ = editorCameraTarget.z - radius;
+			const float maxZ = editorCameraTarget.z + radius;
+			const ImVec2 viewportMax(
+				viewportPos.x + viewportSize.x,
+				viewportPos.y + viewportSize.y);
+			const auto projectLineToScreen = [&](const glm::vec3& startPoint,
+				const glm::vec3& endPoint, ImVec2& screenStart, ImVec2& screenEnd)
+			{
+				const glm::vec4 startClip =
+					viewProjection * glm::vec4(startPoint, 1.0f);
+				const glm::vec4 endClip =
+					viewProjection * glm::vec4(endPoint, 1.0f);
+				float minT = 0.0f;
+				float maxT = 1.0f;
+				const auto clipAgainstPlane = [&](float startDistance, float endDistance)
+				{
+					if (!std::isfinite(startDistance) || !std::isfinite(endDistance) ||
+						(startDistance < 0.0f && endDistance < 0.0f))
+						return false;
+					if (startDistance >= 0.0f && endDistance >= 0.0f)
+						return true;
+
+					const float t = startDistance / (startDistance - endDistance);
+					if (startDistance < 0.0f)
+						minT = std::max(minT, t);
+					else
+						maxT = std::min(maxT, t);
+					return minT <= maxT;
+				};
+				const auto planeDistance = [](const glm::vec4& clip, int plane)
+				{
+					switch (plane)
+					{
+					case 0: return clip.w + clip.x;
+					case 1: return clip.w - clip.x;
+					case 2: return clip.w + clip.y;
+					case 3: return clip.w - clip.y;
+					case 4: return clip.w + clip.z;
+					case 5: return clip.w - clip.z;
+					default: return clip.w - 0.01f;
+					}
+				};
+				for (int plane = 0; plane < 7; ++plane)
+				{
+					if (!clipAgainstPlane(
+						planeDistance(startClip, plane), planeDistance(endClip, plane)))
+						return false;
+				}
+
+				const glm::vec4 delta = endClip - startClip;
+				const glm::vec4 clippedStart = startClip + delta * minT;
+				const glm::vec4 clippedEnd = startClip + delta * maxT;
+				const float startNdcX = clippedStart.x / clippedStart.w;
+				const float startNdcY = clippedStart.y / clippedStart.w;
+				const float endNdcX = clippedEnd.x / clippedEnd.w;
+				const float endNdcY = clippedEnd.y / clippedEnd.w;
+				if (!std::isfinite(startNdcX) || !std::isfinite(startNdcY) ||
+					!std::isfinite(endNdcX) || !std::isfinite(endNdcY))
+					return false;
+
+				screenStart = ImVec2(
+					viewportPos.x + (startNdcX * 0.5f + 0.5f) * viewportSize.x,
+					viewportPos.y + (0.5f - startNdcY * 0.5f) * viewportSize.y);
+				screenEnd = ImVec2(
+					viewportPos.x + (endNdcX * 0.5f + 0.5f) * viewportSize.x,
+					viewportPos.y + (0.5f - endNdcY * 0.5f) * viewportSize.y);
+				return true;
+			};
+
+			drawList->PushClipRect(viewportPos, viewportMax, true);
+			for (int offset = -lineCount; offset <= lineCount; ++offset)
+			{
+				const float x = (centerX + offset) * spacing;
+				ImVec2 start;
+				ImVec2 end;
+				if (projectLineToScreen(
+					glm::vec3(x, 0.0f, minZ), glm::vec3(x, 0.0f, maxZ), start, end))
+				{
+					const bool isZAxis = std::abs(x) < spacing * 0.001f;
+					drawList->AddLine(start, end,
+						isZAxis ? IM_COL32(100, 150, 220, 190) :
+							IM_COL32(145, 160, 180, 85),
+						isZAxis ? 1.5f : 1.0f);
+				}
+
+				const float z = (centerZ + offset) * spacing;
+				if (projectLineToScreen(
+					glm::vec3(minX, 0.0f, z), glm::vec3(maxX, 0.0f, z), start, end))
+				{
+					const bool isXAxis = std::abs(z) < spacing * 0.001f;
+					drawList->AddLine(start, end,
+						isXAxis ? IM_COL32(215, 100, 100, 190) :
+							IM_COL32(145, 160, 180, 85),
+						isXAxis ? 1.5f : 1.0f);
+				}
+			}
+			drawList->PopClipRect();
+		}
+
 		static float GetGridSpacing(float viewHeight)
 		{
 			const float targetSpacing = viewHeight / 10.0f;
@@ -993,6 +1125,7 @@ namespace Editor
 		float editorCameraDistance;
 		bool isOrbiting3D;
 		bool isPanning3D;
+		bool isCtrlPanning3D;
 		bool isPanning;
 		bool cameraManuallyAdjusted;
 		GizmoMode activeTool;

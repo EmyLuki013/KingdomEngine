@@ -303,7 +303,7 @@ namespace KE
 					projection = glm::perspective(
 						glm::radians(60.0f), aspect, 0.01f, 10000.0f);
 					view = glm::lookAt(sceneViewCameraPosition,
-						sceneViewCameraTarget, glm::vec3(0.0f, 0.0f, 1.0f));
+						sceneViewCameraTarget, glm::vec3(0.0f, 1.0f, 0.0f));
 				}
 				else
 				{
