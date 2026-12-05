@@ -10,6 +10,7 @@ workspace "KingdomEngine"
 
 group "Libs"
 	include "ThirdParty/ImGui"
+	include "ThirdParty/FastGltf"
 group ""
 
 project "KingdomEngine"

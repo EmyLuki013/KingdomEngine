@@ -1,0 +1,19 @@
+{
+    "type": "staticLib",
+    "buildType": "distribution",
+    "architecture": "x64",
+    "subsystem": "console",
+    "outputName": "FastGltf",
+    "outputDir": "build/",
+    "cStandard": "c++17",
+    "compiler": "g++",
+    "filesDir": [
+        "src/"
+    ],
+    "includesDir": [
+        "include/fastgltf/"
+    ],
+    "postBuildCommands": [
+        "copy ThirdParty\\FastGltf\\build\\distribution\\x64\\libFastGltf.a bin\\libFastGltf.a"
+    ]
+}
