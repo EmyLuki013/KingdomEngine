@@ -2,6 +2,7 @@
 
 #include "KingdomEngine/Scene/AudioStreamComponent.h"
 #include "KingdomEngine/Scene/Camera2DComponent.h"
+#include "KingdomEngine/Scene/Camera3DComponent.h"
 #include "KingdomEngine/Scene/Component.h"
 #include "KingdomEngine/Scene/LabelComponent.h"
 #include "KingdomEngine/Scene/Scene.h"
@@ -461,19 +462,33 @@ namespace KE
 			return 0;
 		}
 
-		int LuaCamera2DIsCurrent(lua_State* state)
+		int LuaCameraIsCurrent(lua_State* state)
 		{
-			Camera2DComponent* camera = ResolveTypedComponent<Camera2DComponent>(
-				state, CheckComponentHandle(state), ComponentKind::Camera2D);
-			lua_pushboolean(state, camera->IsCurrent());
+			ComponentHandle* handle = CheckComponentHandle(state);
+			Component* component = ResolveComponent(state, handle);
+			if (handle->kind == ComponentKind::Camera2D)
+				lua_pushboolean(state,
+					static_cast<Camera2DComponent*>(component)->IsCurrent());
+			else if (handle->kind == ComponentKind::Camera3D)
+				lua_pushboolean(state,
+					static_cast<Camera3DComponent*>(component)->IsCurrent());
+			else
+				luaL_error(state, "method is not available for this component type");
 			return 1;
 		}
 
-		int LuaCamera2DSetCurrent(lua_State* state)
+		int LuaCameraSetCurrent(lua_State* state)
 		{
-			Camera2DComponent* camera = ResolveTypedComponent<Camera2DComponent>(
-				state, CheckComponentHandle(state), ComponentKind::Camera2D);
-			camera->SetCurrent(lua_toboolean(state, 2) != 0);
+			ComponentHandle* handle = CheckComponentHandle(state);
+			Component* component = ResolveComponent(state, handle);
+			if (handle->kind == ComponentKind::Camera2D)
+				static_cast<Camera2DComponent*>(component)->SetCurrent(
+					lua_toboolean(state, 2) != 0);
+			else if (handle->kind == ComponentKind::Camera3D)
+				static_cast<Camera3DComponent*>(component)->SetCurrent(
+					lua_toboolean(state, 2) != 0);
+			else
+				luaL_error(state, "method is not available for this component type");
 			return 0;
 		}
 
@@ -490,6 +505,54 @@ namespace KE
 			Camera2DComponent* camera = ResolveTypedComponent<Camera2DComponent>(
 				state, CheckComponentHandle(state), ComponentKind::Camera2D);
 			camera->SetZoom(static_cast<float>(luaL_checknumber(state, 2)));
+			return 0;
+		}
+
+		int LuaCamera3DGetFieldOfView(lua_State* state)
+		{
+			Camera3DComponent* camera = ResolveTypedComponent<Camera3DComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Camera3D);
+			lua_pushnumber(state, camera->GetFieldOfView());
+			return 1;
+		}
+
+		int LuaCamera3DSetFieldOfView(lua_State* state)
+		{
+			Camera3DComponent* camera = ResolveTypedComponent<Camera3DComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Camera3D);
+			camera->SetFieldOfView(static_cast<float>(luaL_checknumber(state, 2)));
+			return 0;
+		}
+
+		int LuaCamera3DGetNearClipPlane(lua_State* state)
+		{
+			Camera3DComponent* camera = ResolveTypedComponent<Camera3DComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Camera3D);
+			lua_pushnumber(state, camera->GetNearClipPlane());
+			return 1;
+		}
+
+		int LuaCamera3DSetNearClipPlane(lua_State* state)
+		{
+			Camera3DComponent* camera = ResolveTypedComponent<Camera3DComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Camera3D);
+			camera->SetNearClipPlane(static_cast<float>(luaL_checknumber(state, 2)));
+			return 0;
+		}
+
+		int LuaCamera3DGetFarClipPlane(lua_State* state)
+		{
+			Camera3DComponent* camera = ResolveTypedComponent<Camera3DComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Camera3D);
+			lua_pushnumber(state, camera->GetFarClipPlane());
+			return 1;
+		}
+
+		int LuaCamera3DSetFarClipPlane(lua_State* state)
+		{
+			Camera3DComponent* camera = ResolveTypedComponent<Camera3DComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Camera3D);
+			camera->SetFarClipPlane(static_cast<float>(luaL_checknumber(state, 2)));
 			return 0;
 		}
 
@@ -553,10 +616,16 @@ namespace KE
 					{ "is_playing", LuaAudioIsPlaying },
 					{ "play", LuaAudioPlay },
 					{ "stop", LuaAudioStop },
-					{ "is_current", LuaCamera2DIsCurrent },
-					{ "set_current", LuaCamera2DSetCurrent },
+					{ "is_current", LuaCameraIsCurrent },
+					{ "set_current", LuaCameraSetCurrent },
 					{ "get_zoom", LuaCamera2DGetZoom },
 					{ "set_zoom", LuaCamera2DSetZoom },
+					{ "get_field_of_view", LuaCamera3DGetFieldOfView },
+					{ "set_field_of_view", LuaCamera3DSetFieldOfView },
+					{ "get_near_clip_plane", LuaCamera3DGetNearClipPlane },
+					{ "set_near_clip_plane", LuaCamera3DSetNearClipPlane },
+					{ "get_far_clip_plane", LuaCamera3DGetFarClipPlane },
+					{ "set_far_clip_plane", LuaCamera3DSetFarClipPlane },
 					{ nullptr, nullptr }
 				};
 				luaL_setfuncs(state, methods, 0);
@@ -572,6 +641,10 @@ namespace KE
 			lua_setfield(state, -2, "Label");
 			lua_pushliteral(state, "AudioStream");
 			lua_setfield(state, -2, "AudioStream");
+			lua_pushliteral(state, "Camera2D");
+			lua_setfield(state, -2, "Camera2D");
+			lua_pushliteral(state, "Camera3D");
+			lua_setfield(state, -2, "Camera3D");
 			lua_setglobal(state, "Component");
 
 			lua_newtable(state);

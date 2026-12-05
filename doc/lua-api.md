@@ -57,7 +57,7 @@ Uma cópia feita por `self:clone()` mantém o pai do original e é inserida ao l
 
 ## Componentes acessados por Lua
 
-`Component` é uma tabela de seletores: `Component.Transform`, `Component.Sprite`, `Component.Label`, `Component.AudioStream` e `Component.Camera2D`. Passe um deles para `self:get_component(...)`. Os handles retornados oferecem métodos de leitura e escrita e não expõem diretamente os objetos C++.
+`Component` é uma tabela de seletores: `Component.Transform`, `Component.Sprite`, `Component.Label`, `Component.AudioStream`, `Component.Camera2D` e `Component.Camera3D`. Passe um deles para `self:get_component(...)`. Os handles retornados oferecem métodos de leitura e escrita e não expõem diretamente os objetos C++.
 
 Todos os componentes oferecem:
 
@@ -75,6 +75,7 @@ Métodos específicos:
 | `Label` | `get_text()` / `set_text(text)`, `get_font_path()` / `set_font_path(path)`, `get_font_size()` / `set_font_size(size)`, `get_color()` / `set_color(r, g, b, a)`. A cor usa canais de 0 a 1; `get_color()` retorna quatro números. |
 | `AudioStream` | `get_audio_path()` / `set_audio_path(path)`, `get_playback_mode()` / `set_playback_mode(mode)`, `is_auto_play()` / `set_auto_play(value)`, `is_looping()` / `set_looping(value)`, `get_volume()` / `set_volume(value)` (0 a 100), `is_playing()`, `play()` e `stop()`. `play()` retorna se a reprodução foi iniciada. |
 | `Camera2D` | `is_current()`, `set_current(value)`, `get_zoom()` e `set_zoom(value)` (de 0.05 a 50). |
+| `Camera3D` | `is_current()`, `set_current(value)`, `get_field_of_view()` / `set_field_of_view(value)` (1–179 graus), `get_near_clip_plane()` / `set_near_clip_plane(value)` e `get_far_clip_plane()` / `set_far_clip_plane(value)`. |
 
 `AudioPlayback.Music` seleciona música transmitida e `AudioPlayback.SoundEffect` seleciona efeitos em canais simultâneos. Por exemplo:
 

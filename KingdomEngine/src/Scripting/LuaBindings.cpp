@@ -2,6 +2,7 @@
 
 #include "KingdomEngine/Scene/AudioStreamComponent.h"
 #include "KingdomEngine/Scene/Camera2DComponent.h"
+#include "KingdomEngine/Scene/Camera3DComponent.h"
 #include "KingdomEngine/Scene/Component.h"
 #include "KingdomEngine/Scene/LabelComponent.h"
 #include "KingdomEngine/Scene/Scene.h"
@@ -52,6 +53,7 @@ namespace KE
 			case ComponentKind::Label: return object->GetComponent<LabelComponent>();
 			case ComponentKind::AudioStream: return object->GetComponent<AudioStreamComponent>();
 			case ComponentKind::Camera2D: return object->GetComponent<Camera2DComponent>();
+			case ComponentKind::Camera3D: return object->GetComponent<Camera3DComponent>();
 			}
 			return nullptr;
 		}

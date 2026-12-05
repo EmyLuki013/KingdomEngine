@@ -10,6 +10,7 @@
 namespace KE
 {
 	class Camera2DComponent;
+	class Camera3DComponent;
 
 	enum class SceneMode
 	{
@@ -47,6 +48,9 @@ namespace KE
 		Camera2DComponent* GetCurrentCamera();
 		const Camera2DComponent* GetCurrentCamera() const;
 		void SetCurrentCamera(Camera2DComponent* camera);
+		Camera3DComponent* GetCurrentCamera3D();
+		const Camera3DComponent* GetCurrentCamera3D() const;
+		void SetCurrentCamera3D(Camera3DComponent* camera);
 		bool GetSiblingIndex(ObjectId objectId, std::size_t& index) const;
 		bool SetSiblingIndex(ObjectId objectId, std::size_t index);
 		const std::vector<std::unique_ptr<GameObject>>& GetRootObjects() const { return roots; }

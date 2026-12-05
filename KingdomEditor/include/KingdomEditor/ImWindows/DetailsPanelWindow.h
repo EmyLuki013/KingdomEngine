@@ -5,6 +5,7 @@
 #include <KingdomEngine/ImGui/ImWindow.h>
 #include <KingdomEngine/Scene/AudioStreamComponent.h>
 #include <KingdomEngine/Scene/Camera2DComponent.h>
+#include <KingdomEngine/Scene/Camera3DComponent.h>
 #include <KingdomEngine/Scene/Scene.h>
 #include <KingdomEngine/Scene/LabelComponent.h>
 #include <KingdomEngine/Scene/MeshComponent.h>
@@ -132,6 +133,7 @@ namespace Editor
 			KE::LabelComponent* label = object->GetComponent<KE::LabelComponent>();
 			KE::AudioStreamComponent* audioStream = object->GetComponent<KE::AudioStreamComponent>();
 			KE::Camera2DComponent* camera = object->GetComponent<KE::Camera2DComponent>();
+			KE::Camera3DComponent* camera3D = object->GetComponent<KE::Camera3DComponent>();
 			KE::MeshComponent* mesh = object->GetComponent<KE::MeshComponent>();
 			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.42f, 0.72f, 1.0f));
 			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.20f, 0.50f, 0.82f, 1.0f));
@@ -158,6 +160,11 @@ namespace Editor
 					camera = object->AddComponent<KE::Camera2DComponent>();
 					camera->SetCurrent(true);
 				}
+				if (ImGui::MenuItem("Camera 3D", nullptr, false, camera3D == nullptr))
+				{
+					camera3D = object->AddComponent<KE::Camera3DComponent>();
+					camera3D->SetCurrent(true);
+				}
 				ImGui::EndPopup();
 			}
 
@@ -179,7 +186,42 @@ namespace Editor
 					object->RemoveComponent<KE::Camera2DComponent>();
 					camera = nullptr;
 				}
-				if (sprite || script || label || audioStream)
+				if (camera3D || sprite || script || label || audioStream)
+					ImGui::Separator();
+			}
+
+			if (camera3D)
+			{
+				ImGui::TextUnformatted("Camera 3D Component");
+				bool camera3DEnabled = camera3D->IsEnabled();
+				if (ImGui::Checkbox("Enabled##Camera3D", &camera3DEnabled))
+					camera3D->SetEnabled(camera3DEnabled);
+				bool isCurrentCamera3D = camera3D->IsCurrent();
+				if (ImGui::Checkbox("Current##Camera3D", &isCurrentCamera3D))
+					camera3D->SetCurrent(isCurrentCamera3D);
+				float fieldOfView = camera3D->GetFieldOfView();
+				if (ImGui::DragFloat("Field of View##Camera3D", &fieldOfView,
+					0.1f, 1.0f, 179.0f, "%.1f deg",
+					ImGuiSliderFlags_AlwaysClamp))
+					camera3D->SetFieldOfView(fieldOfView);
+				float nearClipPlane = camera3D->GetNearClipPlane();
+				if (ImGui::DragFloat("Near Clip##Camera3D", &nearClipPlane,
+					0.001f, 0.001f, camera3D->GetFarClipPlane() - 0.001f,
+					"%.3f", ImGuiSliderFlags_AlwaysClamp))
+					camera3D->SetNearClipPlane(nearClipPlane);
+				float farClipPlane = camera3D->GetFarClipPlane();
+				if (ImGui::DragFloat("Far Clip##Camera3D", &farClipPlane,
+					1.0f, camera3D->GetNearClipPlane() + 0.001f,
+					1000000.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp))
+					camera3D->SetFarClipPlane(farClipPlane);
+				if (scene && scene->GetMode() == KE::SceneMode::TwoD)
+					ImGui::TextDisabled("Switch the scene to 3D or Hybrid to use this camera");
+				if (ImGui::Button("Remove Camera 3D"))
+				{
+					object->RemoveComponent<KE::Camera3DComponent>();
+					camera3D = nullptr;
+				}
+				if (sprite || script || label || audioStream || mesh)
 					ImGui::Separator();
 			}
 

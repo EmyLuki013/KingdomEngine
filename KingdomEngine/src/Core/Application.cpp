@@ -1,6 +1,7 @@
 #include "KingdomEngine/Core/Application.h"
 #include "KingdomEngine/ImGui/ImWindowManager.h"
 #include "KingdomEngine/Renderer/OpenGL/TextureManager.h"
+#include "KingdomEngine/Scene/Camera3DComponent.h"
 
 #include <algorithm>
 #include <chrono>
@@ -290,6 +291,9 @@ namespace KE
 				const bool useEditorCamera = !isGameApplication && !runtimeScene;
 				const bool usePerspectiveEditorCamera = useEditorCamera &&
 					scene->GetMode() != SceneMode::TwoD;
+				const Camera3DComponent* gameCamera3D =
+					!useEditorCamera && scene->GetMode() != SceneMode::TwoD
+					? scene->GetCurrentCamera3D() : nullptr;
 				const float aspect = sceneViewportWidth / sceneViewportHeight;
 				const Camera2DComponent* gameCamera =
 					useEditorCamera ? nullptr : scene->GetCurrentCamera();
@@ -307,6 +311,11 @@ namespace KE
 					view = glm::lookAt(sceneViewCameraPosition,
 						sceneViewCameraTarget, glm::vec3(0.0f, 1.0f, 0.0f));
 				}
+				else if (gameCamera3D)
+				{
+					projection = gameCamera3D->GetProjectionMatrix(aspect);
+					view = gameCamera3D->GetViewMatrix();
+				}
 				else
 				{
 					const float centerX = useEditorCamera ? sceneViewCenterX : 0.0f;
@@ -319,7 +328,8 @@ namespace KE
 						view = gameCamera->GetViewMatrix();
 				}
 				const glm::mat4 viewProjection = projection * view;
-				scene->Render(viewProjection, usePerspectiveEditorCamera);
+				scene->Render(viewProjection,
+					usePerspectiveEditorCamera || gameCamera3D != nullptr);
 			}
 			Renderer::GetFramebuffer().Unbind();
 

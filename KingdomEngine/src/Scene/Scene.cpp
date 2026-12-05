@@ -1,6 +1,7 @@
 #include "KingdomEngine/Scene/Scene.h"
 #include "KingdomEngine/Scene/AudioStreamComponent.h"
 #include "KingdomEngine/Scene/Camera2DComponent.h"
+#include "KingdomEngine/Scene/Camera3DComponent.h"
 #include "KingdomEngine/Scene/LabelComponent.h"
 #include "KingdomEngine/Scene/MeshComponent.h"
 #include "KingdomEngine/Scene/ScriptComponent.h"
@@ -25,7 +26,7 @@ namespace KE
 	namespace
 	{
 		constexpr const char* SceneFormat = "KingdomEngineScene";
-		constexpr unsigned SceneFormatVersion = 15;
+		constexpr unsigned SceneFormatVersion = 16;
 		constexpr unsigned ComponentSceneFormatVersion = 2;
 		constexpr unsigned ScriptSceneFormatVersion = 3;
 		constexpr unsigned LabelSceneFormatVersion = 4;
@@ -41,6 +42,7 @@ namespace KE
 		constexpr unsigned SceneModeFormatVersion = 13;
 		constexpr unsigned MeshSceneFormatVersion = 14;
 		constexpr unsigned MeshOpacitySceneFormatVersion = 15;
+		constexpr unsigned Camera3DSceneFormatVersion = 16;
 		constexpr unsigned LegacySceneFormatVersion = 1;
 		constexpr unsigned MaxHierarchyDepth = 256;
 
@@ -106,6 +108,24 @@ namespace KE
 					writer.Bool(camera->IsCurrent());
 					writer.Key("zoom");
 					writer.Double(camera->GetZoom());
+					writer.EndObject();
+				}
+				else if (const Camera3DComponent* camera =
+					dynamic_cast<const Camera3DComponent*>(component.get()))
+				{
+					writer.StartObject();
+					writer.Key("type");
+					writer.String("Camera3D");
+					writer.Key("enabled");
+					writer.Bool(camera->IsEnabled());
+					writer.Key("current");
+					writer.Bool(camera->IsCurrent());
+					writer.Key("fieldOfView");
+					writer.Double(camera->GetFieldOfView());
+					writer.Key("nearClipPlane");
+					writer.Double(camera->GetNearClipPlane());
+					writer.Key("farClipPlane");
+					writer.Double(camera->GetFarClipPlane());
 					writer.EndObject();
 				}
 				else if (const MeshComponent* mesh =
@@ -398,6 +418,19 @@ namespace KE
 						!GetCurrentCamera())
 						targetCamera->SetCurrent(true);
 				}
+				else if (const Camera3DComponent* sourceCamera =
+					dynamic_cast<const Camera3DComponent*>(component.get()))
+				{
+					Camera3DComponent* targetCamera =
+						clone->AddComponent<Camera3DComponent>();
+					targetCamera->SetFieldOfView(sourceCamera->GetFieldOfView());
+					targetCamera->SetNearClipPlane(sourceCamera->GetNearClipPlane());
+					targetCamera->SetFarClipPlane(sourceCamera->GetFarClipPlane());
+					targetCamera->SetEnabled(sourceCamera->IsEnabled());
+					if (&sourceScene != this && sourceCamera->IsCurrent() &&
+						!GetCurrentCamera3D())
+						targetCamera->SetCurrent(true);
+				}
 				else if (const MeshComponent* sourceMesh =
 					dynamic_cast<const MeshComponent*>(component.get()))
 				{
@@ -567,6 +600,73 @@ namespace KE
 			{
 				if (Camera2DComponent* existing =
 					object->GetComponent<Camera2DComponent>())
+				{
+					const bool shouldBeCurrent = existing == camera;
+					if (existing->IsCurrent() != shouldBeCurrent)
+					{
+						existing->SetCurrentUnchecked(shouldBeCurrent);
+						changed = true;
+					}
+				}
+				self(self, object->children);
+			}
+		};
+		updateCameras(updateCameras, roots);
+		if (changed)
+			MarkDirty();
+	}
+
+	Camera3DComponent* Scene::GetCurrentCamera3D()
+	{
+		return const_cast<Camera3DComponent*>(
+			static_cast<const Scene*>(this)->GetCurrentCamera3D());
+	}
+
+	const Camera3DComponent* Scene::GetCurrentCamera3D() const
+	{
+		auto findCamera = [&](auto&& self,
+			const std::vector<std::unique_ptr<GameObject>>& objects) -> const Camera3DComponent*
+		{
+			for (const auto& object : objects)
+			{
+				if (!object->IsActive())
+					continue;
+
+				if (const Camera3DComponent* camera =
+					object->GetComponent<Camera3DComponent>())
+				{
+					if (camera->IsEnabled() && camera->IsCurrent())
+						return camera;
+				}
+				if (const Camera3DComponent* childCamera = self(self, object->children))
+					return childCamera;
+			}
+			return nullptr;
+		};
+		return findCamera(findCamera, roots);
+	}
+
+	void Scene::SetCurrentCamera3D(Camera3DComponent* camera)
+	{
+		if (camera)
+		{
+			GameObject* object = camera->GetGameObject();
+			if (!object || object->GetScene() != this ||
+				FindObject(object->GetId()) != object)
+			{
+				LOG_WARN("Ignoring Camera3D selection from another scene");
+				return;
+			}
+		}
+
+		bool changed = false;
+		auto updateCameras = [&](auto&& self,
+			std::vector<std::unique_ptr<GameObject>>& objects) -> void
+		{
+			for (const auto& object : objects)
+			{
+				if (Camera3DComponent* existing =
+					object->GetComponent<Camera3DComponent>())
 				{
 					const bool shouldBeCurrent = existing == camera;
 					if (existing->IsCurrent() != shouldBeCurrent)
@@ -827,6 +927,7 @@ namespace KE
 			{
 				bool hasTransform = false;
 				bool hasCamera = false;
+				bool hasCamera3D = false;
 				bool hasMesh = false;
 				bool hasSprite = false;
 				bool hasScript = false;
@@ -885,6 +986,57 @@ namespace KE
 						Camera2DComponent* camera =
 							object->AddComponent<Camera2DComponent>();
 						camera->SetZoom(zoom);
+						camera->SetEnabled(component["enabled"].GetBool());
+						camera->SetCurrentUnchecked(component["current"].GetBool());
+					}
+					else if (type == "Camera3D" &&
+						formatVersion >= Camera3DSceneFormatVersion)
+					{
+						if (hasCamera3D ||
+							!component.HasMember("current") ||
+							!component["current"].IsBool() ||
+							!component.HasMember("fieldOfView") ||
+							!component["fieldOfView"].IsNumber() ||
+							!component.HasMember("nearClipPlane") ||
+							!component["nearClipPlane"].IsNumber() ||
+							!component.HasMember("farClipPlane") ||
+							!component["farClipPlane"].IsNumber())
+						{
+							error = "Scene Camera3D component has missing or invalid fields";
+							return false;
+						}
+
+						const double fieldOfViewValue =
+							component["fieldOfView"].GetDouble();
+						const double nearClipValue =
+							component["nearClipPlane"].GetDouble();
+						const double farClipValue =
+							component["farClipPlane"].GetDouble();
+						const float fieldOfView =
+							static_cast<float>(fieldOfViewValue);
+						const float nearClip = static_cast<float>(nearClipValue);
+						const float farClip = static_cast<float>(farClipValue);
+						if (!std::isfinite(fieldOfViewValue) ||
+							!std::isfinite(nearClipValue) ||
+							!std::isfinite(farClipValue) ||
+							!std::isfinite(fieldOfView) ||
+							!std::isfinite(nearClip) ||
+							!std::isfinite(farClip) ||
+							fieldOfView < 1.0f || fieldOfView > 179.0f ||
+							nearClip < 0.001f ||
+							farClip <= nearClip + 0.001f ||
+							farClip > 1000000.0f)
+						{
+							error = "Scene Camera3D has invalid projection values";
+							return false;
+						}
+
+						hasCamera3D = true;
+						Camera3DComponent* camera =
+							object->AddComponent<Camera3DComponent>();
+						camera->SetFieldOfView(fieldOfView);
+						camera->SetNearClipPlane(nearClip);
+						camera->SetFarClipPlane(farClip);
 						camera->SetEnabled(component["enabled"].GetBool());
 						camera->SetCurrentUnchecked(component["current"].GetBool());
 					}
@@ -1189,6 +1341,26 @@ namespace KE
 		findCurrentCamera(findCurrentCamera, scene->roots);
 		if (firstCurrentCamera)
 			scene->SetCurrentCamera(firstCurrentCamera);
+
+		Camera3DComponent* firstCurrentCamera3D = nullptr;
+		auto findCurrentCamera3D = [&](auto&& self,
+			std::vector<std::unique_ptr<GameObject>>& objects) -> void
+		{
+			for (const auto& object : objects)
+			{
+				if (!firstCurrentCamera3D)
+				{
+					Camera3DComponent* camera =
+						object->GetComponent<Camera3DComponent>();
+					if (camera && camera->IsCurrent())
+						firstCurrentCamera3D = camera;
+				}
+				self(self, object->children);
+			}
+		};
+		findCurrentCamera3D(findCurrentCamera3D, scene->roots);
+		if (firstCurrentCamera3D)
+			scene->SetCurrentCamera3D(firstCurrentCamera3D);
 
 		scene->dirty = false;
 		return scene;

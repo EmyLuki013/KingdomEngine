@@ -146,6 +146,8 @@ namespace KE
 					kind = ComponentKind::AudioStream;
 				else if (type == "Camera2D")
 					kind = ComponentKind::Camera2D;
+				else if (type == "Camera3D")
+					kind = ComponentKind::Camera3D;
 				else
 					recognizedType = false;
 			}
