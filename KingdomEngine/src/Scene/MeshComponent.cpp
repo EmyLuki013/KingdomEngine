@@ -15,6 +15,7 @@ namespace KE
 	MeshComponent::MeshComponent(GameObject* gameObject)
 		: Component(gameObject)
 		, color(0.35f, 0.7f, 0.95f)
+		, opacity(1.0f)
 		, contextGeneration(0)
 		, meshInitialized(false)
 	{
@@ -116,13 +117,29 @@ namespace KE
 		meshInitialized = true;
 	}
 
+	void MeshComponent::SetOpacity(float value)
+	{
+		if (!std::isfinite(value))
+		{
+			LOG_WARN("Ignoring invalid Mesh opacity");
+			return;
+		}
+
+		const float clampedValue = std::clamp(value, 0.0f, 1.0f);
+		if (opacity != clampedValue)
+		{
+			opacity = clampedValue;
+			MarkDirty();
+		}
+	}
+
 	void MeshComponent::Render(const glm::mat4& viewProjection,
 		const glm::mat4& worldTransform)
 	{
 		const GameObject* gameObject = GetGameObject();
 		const Scene* scene = gameObject ? gameObject->GetScene() : nullptr;
 		if (!scene || scene->GetMode() == SceneMode::TwoD ||
-			glIsEnabled(GL_DEPTH_TEST) != GL_TRUE)
+			glIsEnabled(GL_DEPTH_TEST) != GL_TRUE || opacity <= 0.0f)
 			return;
 
 		PrepareRender();
@@ -137,6 +154,7 @@ namespace KE
 		const GLint normalTransformLocation =
 			glGetUniformLocation(shader.GetID(), "normalTransform");
 		const GLint baseColorLocation = glGetUniformLocation(shader.GetID(), "baseColor");
+		const GLint opacityLocation = glGetUniformLocation(shader.GetID(), "opacity");
 		const glm::mat3 modelMatrix(worldTransform);
 		const float determinant = glm::determinant(modelMatrix);
 		const glm::mat3 normalTransform =
@@ -150,25 +168,60 @@ namespace KE
 		glUniformMatrix3fv(normalTransformLocation, 1, GL_FALSE,
 			glm::value_ptr(normalTransform));
 		glUniform3fv(baseColorLocation, 1, glm::value_ptr(color));
+		glUniform1f(opacityLocation, opacity);
 
 		const GLboolean cullingEnabled = glIsEnabled(GL_CULL_FACE);
-		if (cullingEnabled)
-			glDisable(GL_CULL_FACE);
-
-		vao.Bind();
-		if (!glad_glBindVertexArray || !glad_glGenVertexArrays ||
-			!glad_glDeleteVertexArrays)
+		const GLboolean blendEnabled = glIsEnabled(GL_BLEND);
+		GLboolean depthWriteEnabled = GL_TRUE;
+		GLint cullMode = GL_BACK;
+		glGetBooleanv(GL_DEPTH_WRITEMASK, &depthWriteEnabled);
+		glGetIntegerv(GL_CULL_FACE_MODE, &cullMode);
+		const bool isTransparent = opacity < 1.0f;
+		if (isTransparent)
 		{
-			vao.LinkAttrib(vbo, 0, 3, GL_FLOAT, 6 * sizeof(GLfloat), nullptr);
-			vao.LinkAttrib(vbo, 1, 3, GL_FLOAT, 6 * sizeof(GLfloat),
-				reinterpret_cast<void*>(3 * sizeof(GLfloat)));
-			ebo.Bind();
+			glEnable(GL_BLEND);
+			glDepthMask(GL_FALSE);
+			glEnable(GL_CULL_FACE);
 		}
-		glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, nullptr);
-		vao.Unbind();
+		else
+		{
+			glDisable(GL_CULL_FACE);
+		}
+
+		const auto drawCube = [&]()
+		{
+			vao.Bind();
+			if (!glad_glBindVertexArray || !glad_glGenVertexArrays ||
+				!glad_glDeleteVertexArrays)
+			{
+				vao.LinkAttrib(vbo, 0, 3, GL_FLOAT, 6 * sizeof(GLfloat), nullptr);
+				vao.LinkAttrib(vbo, 1, 3, GL_FLOAT, 6 * sizeof(GLfloat),
+					reinterpret_cast<void*>(3 * sizeof(GLfloat)));
+				ebo.Bind();
+			}
+			glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, nullptr);
+			vao.Unbind();
+		};
+		if (isTransparent)
+		{
+			glCullFace(GL_FRONT);
+			drawCube();
+			glCullFace(GL_BACK);
+			drawCube();
+		}
+		else
+			drawCube();
 		glUseProgram(0);
 
+		glDepthMask(depthWriteEnabled);
+		glCullFace(static_cast<GLenum>(cullMode));
 		if (cullingEnabled)
 			glEnable(GL_CULL_FACE);
+		else
+			glDisable(GL_CULL_FACE);
+		if (blendEnabled)
+			glEnable(GL_BLEND);
+		else
+			glDisable(GL_BLEND);
 	}
 }

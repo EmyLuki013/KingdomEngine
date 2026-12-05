@@ -9,7 +9,8 @@ Cada cena pode ser marcada como **2D**, **3D** ou **Hybrid** no seletor da barra
 - O modo 2D preserva a câmera ortográfica, grade e ferramentas 2D do editor.
 - Os modos 3D e Hybrid habilitam uma câmera de editor em perspectiva, com órbita pelo botão direito, pan pelo botão do meio ou Ctrl + botão direito, e zoom pela roda do mouse. A câmera navega ao redor da origem; mudar a câmera do editor não altera objetos nem a câmera de jogo.
 - Nos modos 3D e Hybrid, o Viewport exibe um grid em perspectiva no plano XZ (Y = 0), com os eixos X e Z destacados. O grid é uma indicação visual do editor e não faz parte da cena em runtime.
-- O componente `Mesh` desenha um cubo com shader 3D, iluminação direcional simples e teste de profundidade. Ele pode ser adicionado pelo painel Properties e sua cor é editável. No momento, o cubo só aparece no Viewport 3D/Hybrid; câmera 3D de runtime, outros modelos e gizmos 3D ainda não estão disponíveis.
+- O gizmo do Viewport oferece seleção, mover, rotacionar e escalar pelos eixos locais X/Y/Z em cenas 3D e Hybrid; os atalhos continuam sendo Q/W/E/R.
+- O componente `Mesh` desenha um cubo com shader 3D, iluminação direcional simples e teste de profundidade. Cor e opacidade (0–100%) são editáveis no painel Properties. No momento, o cubo só aparece no Viewport 3D/Hybrid; câmera 3D de runtime e outros modelos ainda não estão disponíveis. Meshes transparentes são desenhados na ordem dos componentes.
 - Sprite e Label continuam disponíveis e são projetados pela câmera do editor nos modos 3D/Hybrid. Pixels totalmente transparentes dos sprites não escrevem profundidade, permitindo que meshes atrás deles continuem visíveis.
 
 ## Regras gerais

@@ -25,7 +25,7 @@ namespace KE
 	namespace
 	{
 		constexpr const char* SceneFormat = "KingdomEngineScene";
-		constexpr unsigned SceneFormatVersion = 14;
+		constexpr unsigned SceneFormatVersion = 15;
 		constexpr unsigned ComponentSceneFormatVersion = 2;
 		constexpr unsigned ScriptSceneFormatVersion = 3;
 		constexpr unsigned LabelSceneFormatVersion = 4;
@@ -40,6 +40,7 @@ namespace KE
 		constexpr unsigned Camera2DSceneFormatVersion = 12;
 		constexpr unsigned SceneModeFormatVersion = 13;
 		constexpr unsigned MeshSceneFormatVersion = 14;
+		constexpr unsigned MeshOpacitySceneFormatVersion = 15;
 		constexpr unsigned LegacySceneFormatVersion = 1;
 		constexpr unsigned MaxHierarchyDepth = 256;
 
@@ -116,6 +117,8 @@ namespace KE
 					writer.Key("enabled");
 					writer.Bool(mesh->IsEnabled());
 					WriteVector3(writer, "color", mesh->GetColor());
+					writer.Key("opacity");
+					writer.Double(mesh->GetOpacity());
 					writer.EndObject();
 				}
 				else if (const SpriteComponent* sprite = dynamic_cast<const SpriteComponent*>(component.get()))
@@ -400,6 +403,7 @@ namespace KE
 				{
 					MeshComponent* targetMesh = clone->AddComponent<MeshComponent>();
 					targetMesh->SetColor(sourceMesh->GetColor());
+					targetMesh->SetOpacity(sourceMesh->GetOpacity());
 					targetMesh->SetEnabled(sourceMesh->IsEnabled());
 				}
 				else if (const SpriteComponent* sourceSprite =
@@ -896,6 +900,24 @@ namespace KE
 						glm::vec3 color;
 						if (!ReadVector3(component, "color", color, error))
 							return false;
+						float opacity = 1.0f;
+						if (formatVersion >= MeshOpacitySceneFormatVersion)
+						{
+							if (!component.HasMember("opacity") ||
+								!component["opacity"].IsNumber())
+							{
+								error = "Scene Mesh opacity is missing or invalid";
+								return false;
+							}
+							const double opacityValue = component["opacity"].GetDouble();
+							opacity = static_cast<float>(opacityValue);
+							if (!std::isfinite(opacityValue) || !std::isfinite(opacity) ||
+								opacity < 0.0f || opacity > 1.0f)
+							{
+								error = "Scene Mesh opacity must be between 0 and 1";
+								return false;
+							}
+						}
 						if (color.x < 0.0f || color.x > 1.0f ||
 							color.y < 0.0f || color.y > 1.0f ||
 							color.z < 0.0f || color.z > 1.0f)
@@ -907,6 +929,7 @@ namespace KE
 						hasMesh = true;
 						MeshComponent* mesh = object->AddComponent<MeshComponent>();
 						mesh->SetColor(color);
+						mesh->SetOpacity(opacity);
 						mesh->SetEnabled(component["enabled"].GetBool());
 					}
 					else if (type == "Sprite")

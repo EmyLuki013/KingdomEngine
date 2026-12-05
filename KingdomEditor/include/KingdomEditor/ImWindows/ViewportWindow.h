@@ -4,6 +4,7 @@
 #include <KingdomEngine/Core/Application.h>
 #include <KingdomEngine/ImGui/ImWindow.h>
 #include <KingdomEngine/Scene/GameObject.h>
+#include <KingdomEngine/Scene/MeshComponent.h>
 #include <KingdomEngine/Scene/Scene.h>
 #include <KingdomEngine/Scene/SpriteComponent.h>
 #include <KingdomEngine/Scene/Transform.h>
@@ -12,7 +13,9 @@
 #include "KingdomEditor/Utils/SceneEditorContext.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cfloat>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/matrix_inverse.hpp>
 #include <string>
@@ -39,7 +42,12 @@ namespace Editor
 			Rotate,
 			ScaleX,
 			ScaleY,
-			ScaleXY
+			ScaleXY,
+			TranslateZ,
+			RotateX,
+			RotateY,
+			RotateZ,
+			ScaleZ
 		};
 
 	public:
@@ -71,6 +79,14 @@ namespace Editor
 			, dragLastAngle(0.0f)
 			, dragAccumulatedAngle(0.0f)
 			, dragPixelsPerWorldUnit(0.0f)
+			, dragIs3D(false)
+			, dragAxisWorld(1.0f, 0.0f, 0.0f)
+			, dragAxisIndex(0)
+			, dragStartAxisParameter(0.0f)
+			, dragWorldLength(0.0f)
+			, dragRotationStartVector(0.0f)
+			, dragRotationUsesScreen(false)
+			, dragRotationScreenSign(1.0f)
 		{
 		}
 
@@ -146,6 +162,8 @@ namespace Editor
 			}
 			else
 			{
+				if (activeDrag != DragHandle::None)
+					CancelDrag();
 				isPanning = false;
 				isOrbiting3D = false;
 				isPanning3D = false;
@@ -192,6 +210,14 @@ namespace Editor
 			else if (isEditingScene && is3DEditorView)
 			{
 				RenderGrid3D(drawList, pos, available);
+				if (scene)
+				{
+					const ImVec2 viewportMax(pos.x + available.x, pos.y + available.y);
+					const bool hovered = ImGui::IsWindowHovered() &&
+						ImGui::IsMouseHoveringRect(pos, viewportMax);
+					HandleGizmoInput3D(*scene, hovered, pos, available);
+					RenderGizmo3D(*scene, drawList, pos, available);
+				}
 				drawList->AddText(
 					ImVec2(pos.x + 12.0f, pos.y + 10.0f),
 					IM_COL32(225, 230, 238, 230),
@@ -199,7 +225,7 @@ namespace Editor
 				drawList->AddText(
 					ImVec2(pos.x + 12.0f, pos.y + 28.0f),
 					IM_COL32(170, 180, 195, 220),
-					"Mesh Cube is supported; other models and 3D gizmos are not available yet");
+					"Mesh Cube and 3D gizmos are supported; other models are not available yet");
 			}
 			ImGui::Dummy(available);
 		}
@@ -207,8 +233,7 @@ namespace Editor
 	private:
 		void RenderToolbar(bool isEditingScene, KE::Scene* scene)
 		{
-			const bool is2DScene = scene && scene->GetMode() == KE::SceneMode::TwoD;
-			ImGui::BeginDisabled(!isEditingScene || !is2DScene);
+			ImGui::BeginDisabled(!isEditingScene || !scene);
 			RenderToolButton("##SelectTool", GizmoMode::Select, "Select (Q)");
 			ImGui::SameLine(0.0f, 2.0f);
 			RenderToolButton("##TranslateTool", GizmoMode::Translate, "Move (W)");
@@ -336,6 +361,11 @@ namespace Editor
 			ImGuiIO& io = ImGui::GetIO();
 			if (activeDrag != DragHandle::None)
 			{
+				if (dragIs3D)
+				{
+					CancelDrag();
+					return;
+				}
 				if (dragScene != &scene || !scene.FindObject(dragObjectId))
 				{
 					CancelDrag();
@@ -404,6 +434,7 @@ namespace Editor
 			dragLastAngle = GetScreenAngle(mouse, gizmoCenter);
 			dragAccumulatedAngle = 0.0f;
 			dragPixelsPerWorldUnit = viewportSize.y / (BaseViewHeight / currentZoom);
+			dragIs3D = false;
 			dragObjectId = object.GetId();
 			dragScene = &scene;
 			activeDrag = handle;
@@ -464,6 +495,11 @@ namespace Editor
 				transform.scale.y = dragStartScale.y + scaleDelta;
 				break;
 			}
+			case DragHandle::TranslateZ:
+			case DragHandle::RotateX:
+			case DragHandle::RotateY:
+			case DragHandle::RotateZ:
+			case DragHandle::ScaleZ:
 			case DragHandle::None:
 				return;
 			}
@@ -536,6 +572,491 @@ namespace Editor
 					ImVec2(center.x + 5.0f, center.y + 5.0f), neutral);
 			}
 			drawList->PopClipRect();
+		}
+
+		void HandleGizmoInput3D(KE::Scene& scene, bool hovered,
+			const ImVec2& viewportPos, const ImVec2& viewportSize)
+		{
+			ImGuiIO& io = ImGui::GetIO();
+			if (activeDrag != DragHandle::None)
+			{
+				if (!dragIs3D || dragScene != &scene ||
+					!scene.FindObject(dragObjectId) ||
+					!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+				{
+					CancelDrag();
+					return;
+				}
+				UpdateTransformDrag3D(*scene.FindObject(dragObjectId), io.MousePos,
+					viewportPos, viewportSize);
+				return;
+			}
+
+			if (!hovered || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+				return;
+
+			if (activeTool == GizmoMode::Select)
+			{
+				selectedSceneObjectId = FindObjectAtMouse3D(
+					scene, io.MousePos, viewportPos, viewportSize);
+				return;
+			}
+
+			KE::GameObject* object = scene.FindObject(selectedSceneObjectId);
+			if (object && object->GetTransform().IsEnabled())
+			{
+				const glm::vec3 worldPosition(GetWorldTransform(*object) *
+					glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+				const DragHandle handle = HitTestGizmo3D(
+					io.MousePos, worldPosition, *object, viewportPos, viewportSize);
+				if (handle != DragHandle::None &&
+					BeginTransformDrag3D(scene, *object, handle, io.MousePos,
+						viewportPos, viewportSize))
+					return;
+			}
+
+			const KE::ObjectId clickedObject = FindObjectAtMouse3D(
+				scene, io.MousePos, viewportPos, viewportSize);
+			if (clickedObject != 0)
+				selectedSceneObjectId = clickedObject;
+		}
+
+		bool BeginTransformDrag3D(KE::Scene& scene, KE::GameObject& object,
+			DragHandle handle, const ImVec2& mouse, const ImVec2& viewportPos,
+			const ImVec2& viewportSize)
+		{
+			const KE::GameObject* parent = object.GetParent();
+			const glm::mat4 parentTransform = parent
+				? GetWorldTransform(*parent)
+				: glm::mat4(1.0f);
+			const float determinant = glm::determinant(parentTransform);
+			if (!std::isfinite(determinant) || std::abs(determinant) < 0.000001f)
+				return false;
+
+			KE::Transform& transform = object.GetTransform();
+			const glm::mat4 worldTransform = GetWorldTransform(object);
+			const glm::vec3 worldPosition(worldTransform *
+				glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+			const std::array<glm::vec3, 3> axes = GetLocalAxes(object);
+			const int axisIndex = handle == DragHandle::TranslateX ||
+				handle == DragHandle::ScaleX || handle == DragHandle::RotateX ? 0 :
+				handle == DragHandle::TranslateY || handle == DragHandle::ScaleY ||
+				handle == DragHandle::RotateY ? 1 : 2;
+			glm::vec3 rayOrigin;
+			glm::vec3 rayDirection;
+			if (!TryGetWorldRay3D(mouse, viewportPos, viewportSize,
+				rayOrigin, rayDirection))
+				return false;
+
+			dragStartParentInverse = glm::inverse(parentTransform);
+			dragStartRotation = transform.rotation;
+			dragStartScale = transform.scale;
+			dragStartWorldPosition = worldPosition;
+			dragStartMouse = mouse;
+			dragAxisWorld = axes[axisIndex];
+			dragAxisIndex = axisIndex;
+			dragWorldLength = GetGizmoWorldLength();
+			dragRotationUsesScreen = false;
+			dragRotationScreenSign = 1.0f;
+			if (IsRotateHandle(handle))
+			{
+				glm::vec3 intersection;
+				if (TryIntersectRayPlane(rayOrigin, rayDirection, worldPosition,
+					dragAxisWorld, intersection))
+				{
+					dragRotationStartVector = intersection - worldPosition;
+					dragRotationStartVector -= glm::dot(
+						dragRotationStartVector, dragAxisWorld) * dragAxisWorld;
+					dragRotationUsesScreen =
+						!TryNormalize(dragRotationStartVector);
+				}
+				else
+					dragRotationUsesScreen = true;
+
+				ImVec2 centerScreen;
+				ProjectWorldPosition3D(worldPosition,
+					GetEditorViewProjection(viewportSize), viewportPos,
+					viewportSize, centerScreen);
+				dragCenter = centerScreen;
+				dragLastAngle = GetScreenAngle(mouse, centerScreen);
+				dragAccumulatedAngle = 0.0f;
+				const glm::vec3 cameraDirection =
+					GetEditorCameraPosition() - worldPosition;
+				dragRotationScreenSign =
+					glm::dot(dragAxisWorld, cameraDirection) >= 0.0f ? 1.0f : -1.0f;
+			}
+			else if (!TryGetAxisParameter(rayOrigin, rayDirection,
+				worldPosition, dragAxisWorld, dragStartAxisParameter))
+				return false;
+
+			dragObjectId = object.GetId();
+			dragScene = &scene;
+			dragIs3D = true;
+			activeDrag = handle;
+			return true;
+		}
+
+		void UpdateTransformDrag3D(KE::GameObject& object, const ImVec2& mouse,
+			const ImVec2& viewportPos, const ImVec2& viewportSize)
+		{
+			KE::Transform& transform = object.GetTransform();
+			const glm::vec3 previousPosition = transform.position;
+			const glm::vec3 previousRotation = transform.rotation;
+			const glm::vec3 previousScale = transform.scale;
+			if (IsRotateHandle(activeDrag))
+			{
+				float angleDegrees = 0.0f;
+				if (!dragRotationUsesScreen)
+				{
+					glm::vec3 rayOrigin;
+					glm::vec3 rayDirection;
+					glm::vec3 intersection;
+					if (TryGetWorldRay3D(mouse, viewportPos, viewportSize,
+						rayOrigin, rayDirection) &&
+						TryIntersectRayPlane(rayOrigin, rayDirection,
+							dragStartWorldPosition, dragAxisWorld, intersection))
+					{
+						glm::vec3 currentVector = intersection - dragStartWorldPosition;
+						currentVector -= glm::dot(
+							currentVector, dragAxisWorld) * dragAxisWorld;
+						if (!TryNormalize(currentVector))
+							return;
+						const float sine = glm::dot(glm::cross(
+							dragRotationStartVector, currentVector), dragAxisWorld);
+						const float cosine = glm::dot(
+							dragRotationStartVector, currentVector);
+						angleDegrees = glm::degrees(std::atan2(sine, cosine));
+					}
+					else
+						return;
+				}
+				else
+				{
+					const float angle = GetScreenAngle(mouse, dragCenter);
+					dragAccumulatedAngle += NormalizeDegrees(angle - dragLastAngle) *
+						dragRotationScreenSign;
+					dragLastAngle = angle;
+					angleDegrees = dragAccumulatedAngle;
+				}
+
+				glm::mat4 startRotation(1.0f);
+				startRotation = glm::rotate(startRotation,
+					glm::radians(dragStartRotation.x), glm::vec3(1.0f, 0.0f, 0.0f));
+				startRotation = glm::rotate(startRotation,
+					glm::radians(dragStartRotation.y), glm::vec3(0.0f, 1.0f, 0.0f));
+				startRotation = glm::rotate(startRotation,
+					glm::radians(dragStartRotation.z), glm::vec3(0.0f, 0.0f, 1.0f));
+				glm::vec3 localAxis(0.0f);
+				localAxis[dragAxisIndex] = 1.0f;
+				const glm::mat3 resultRotation(startRotation *
+					glm::rotate(glm::mat4(1.0f), glm::radians(angleDegrees), localAxis));
+				const float sineY = std::clamp(resultRotation[2][0], -1.0f, 1.0f);
+				const float rotationY = std::asin(sineY);
+				if (std::abs(std::cos(rotationY)) > 0.0001f)
+				{
+					transform.rotation.x = glm::degrees(std::atan2(
+						-resultRotation[2][1], resultRotation[2][2]));
+					transform.rotation.y = glm::degrees(rotationY);
+					transform.rotation.z = glm::degrees(std::atan2(
+						-resultRotation[1][0], resultRotation[0][0]));
+				}
+				else
+				{
+					const float combinedRotation = std::atan2(
+						resultRotation[1][2], resultRotation[1][1]);
+					const float adjustedX = combinedRotation +
+						(sineY < 0.0f
+							? glm::radians(dragStartRotation.z)
+							: -glm::radians(dragStartRotation.z));
+					transform.rotation.x = glm::degrees(adjustedX);
+					transform.rotation.y = glm::degrees(rotationY);
+					transform.rotation.z = dragStartRotation.z;
+				}
+			}
+			else
+			{
+				glm::vec3 rayOrigin;
+				glm::vec3 rayDirection;
+				float axisParameter = dragStartAxisParameter;
+				if (!TryGetWorldRay3D(mouse, viewportPos, viewportSize,
+					rayOrigin, rayDirection) ||
+					!TryGetAxisParameter(rayOrigin, rayDirection,
+						dragStartWorldPosition, dragAxisWorld, axisParameter))
+					return;
+
+				const float axisDelta = axisParameter - dragStartAxisParameter;
+				if (IsTranslateHandle(activeDrag))
+				{
+					const glm::vec3 worldPosition = dragStartWorldPosition +
+						dragAxisWorld * axisDelta;
+					const glm::vec4 localPosition = dragStartParentInverse *
+						glm::vec4(worldPosition, 1.0f);
+					if (std::abs(localPosition.w) > 0.000001f)
+						transform.position = glm::vec3(localPosition) / localPosition.w;
+				}
+				else if (IsScaleHandle(activeDrag))
+				{
+					const float scaleFactor = std::max(
+						0.001f, 1.0f + axisDelta / dragWorldLength);
+					transform.scale[dragAxisIndex] =
+						dragStartScale[dragAxisIndex] * scaleFactor;
+				}
+			}
+
+			if (VectorChanged(previousPosition, transform.position) ||
+				VectorChanged(previousRotation, transform.rotation) ||
+				VectorChanged(previousScale, transform.scale))
+			{
+				KE::Scene* scene = object.GetScene();
+				if (scene)
+					scene->MarkDirty();
+			}
+		}
+
+		DragHandle HitTestGizmo3D(const ImVec2& mouse,
+			const glm::vec3& worldPosition, const KE::GameObject& object,
+			const ImVec2& viewportPos, const ImVec2& viewportSize) const
+		{
+			const glm::mat4 viewProjection = GetEditorViewProjection(viewportSize);
+			ImVec2 center;
+			if (!ProjectWorldPosition3D(worldPosition, viewProjection,
+				viewportPos, viewportSize, center))
+				return DragHandle::None;
+
+			const std::array<glm::vec3, 3> axes = GetLocalAxes(object);
+			const float worldLength = GetGizmoWorldLength();
+			if (activeTool == GizmoMode::Rotate)
+			{
+				for (int axis = 0; axis < 3; ++axis)
+				{
+					glm::vec3 firstBasis = axes[(axis + 1) % 3];
+					glm::vec3 secondBasis = axes[(axis + 2) % 3];
+					if (axis == 1)
+						std::swap(firstBasis, secondBasis);
+					ImVec2 previous;
+					bool hasPrevious = false;
+					for (int step = 0; step <= 64; ++step)
+					{
+						const float angle = 2.0f * Pi *
+							static_cast<float>(step) / 64.0f;
+						const glm::vec3 point = worldPosition + worldLength *
+							(firstBasis * std::cos(angle) +
+								secondBasis * std::sin(angle));
+						ImVec2 screenPoint;
+						if (!ProjectWorldPosition3D(point, viewProjection,
+							viewportPos, viewportSize, screenPoint))
+						{
+							hasPrevious = false;
+							continue;
+						}
+						if (hasPrevious &&
+							DistanceToSegment(mouse, previous, screenPoint) <= 8.0f)
+							return GetAxisHandle(axis, activeTool);
+						previous = screenPoint;
+						hasPrevious = true;
+					}
+				}
+				return DragHandle::None;
+			}
+
+			for (int axis = 0; axis < 3; ++axis)
+			{
+				ImVec2 endpoint;
+				if (!ProjectWorldPosition3D(
+					worldPosition + axes[axis] * worldLength, viewProjection,
+					viewportPos, viewportSize, endpoint))
+					continue;
+				const float distance = activeTool == GizmoMode::Scale
+					? Distance(mouse, endpoint)
+					: DistanceToSegment(mouse, center, endpoint);
+				if (distance <= (activeTool == GizmoMode::Scale ? 11.0f : 8.0f))
+					return GetAxisHandle(axis, activeTool);
+			}
+			return DragHandle::None;
+		}
+
+		void RenderGizmo3D(KE::Scene& scene, ImDrawList* drawList,
+			const ImVec2& viewportPos, const ImVec2& viewportSize)
+		{
+			KE::GameObject* object = scene.FindObject(selectedSceneObjectId);
+			if (!object)
+			{
+				selectedSceneObjectId = 0;
+				return;
+			}
+
+			const ImVec2 viewportMax(
+				viewportPos.x + viewportSize.x, viewportPos.y + viewportSize.y);
+			drawList->PushClipRect(viewportPos, viewportMax, true);
+			if (activeTool == GizmoMode::Select)
+			{
+				RenderSelectionOutline3D(*object, drawList,
+					viewportPos, viewportSize);
+				drawList->PopClipRect();
+				return;
+			}
+			if (!object->GetTransform().IsEnabled())
+			{
+				drawList->PopClipRect();
+				return;
+			}
+
+			const glm::vec3 worldPosition(GetWorldTransform(*object) *
+				glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+			const glm::mat4 viewProjection = GetEditorViewProjection(viewportSize);
+			ImVec2 center;
+			if (!ProjectWorldPosition3D(worldPosition, viewProjection,
+				viewportPos, viewportSize, center))
+			{
+				drawList->PopClipRect();
+				return;
+			}
+			const std::array<glm::vec3, 3> axes = GetLocalAxes(*object);
+			const ImU32 colors[] =
+			{
+				IM_COL32(238, 89, 84, 255),
+				IM_COL32(103, 210, 126, 255),
+				IM_COL32(90, 155, 245, 255)
+			};
+			const float worldLength = GetGizmoWorldLength();
+			if (activeTool == GizmoMode::Rotate)
+			{
+				for (int axis = 0; axis < 3; ++axis)
+				{
+					glm::vec3 firstBasis = axes[(axis + 1) % 3];
+					glm::vec3 secondBasis = axes[(axis + 2) % 3];
+					if (axis == 1)
+						std::swap(firstBasis, secondBasis);
+					ImVec2 previous;
+					bool hasPrevious = false;
+					for (int step = 0; step <= 64; ++step)
+					{
+						const float angle = 2.0f * Pi *
+							static_cast<float>(step) / 64.0f;
+						const glm::vec3 point = worldPosition + worldLength *
+							(firstBasis * std::cos(angle) +
+								secondBasis * std::sin(angle));
+						ImVec2 screenPoint;
+						if (!ProjectWorldPosition3D(point, viewProjection,
+							viewportPos, viewportSize, screenPoint))
+						{
+							hasPrevious = false;
+							continue;
+						}
+						if (hasPrevious)
+							drawList->AddLine(previous, screenPoint, colors[axis], 2.0f);
+						previous = screenPoint;
+						hasPrevious = true;
+					}
+				}
+			}
+			else
+			{
+				for (int axis = 0; axis < 3; ++axis)
+				{
+					ImVec2 endpoint;
+					if (!ProjectWorldPosition3D(
+						worldPosition + axes[axis] * worldLength,
+						viewProjection, viewportPos, viewportSize, endpoint))
+						continue;
+					if (activeTool == GizmoMode::Translate)
+					{
+						DrawArrow(drawList, center, endpoint, colors[axis], 2.5f);
+					}
+					else
+					{
+						drawList->AddLine(center, endpoint, colors[axis], 2.5f);
+						drawList->AddRectFilled(
+							ImVec2(endpoint.x - 5.0f, endpoint.y - 5.0f),
+							ImVec2(endpoint.x + 5.0f, endpoint.y + 5.0f),
+							colors[axis]);
+					}
+				}
+				drawList->AddCircleFilled(center, 4.0f,
+					IM_COL32(245, 245, 245, 255));
+			}
+			drawList->PopClipRect();
+		}
+
+		void RenderSelectionOutline3D(KE::GameObject& object,
+			ImDrawList* drawList, const ImVec2& viewportPos,
+			const ImVec2& viewportSize) const
+		{
+			const glm::mat4 viewProjection = GetEditorViewProjection(viewportSize);
+			const glm::mat4 worldTransform = GetWorldTransform(object);
+			const ImU32 color = IM_COL32(255, 220, 95, 255);
+			bool rendered = false;
+
+			const KE::MeshComponent* mesh = object.GetComponent<KE::MeshComponent>();
+			if (mesh && mesh->IsEnabled())
+			{
+				ImVec2 corners[8];
+				bool allCornersVisible = true;
+				for (int index = 0; index < 8; ++index)
+				{
+					const glm::vec3 localPosition(
+						(index & 1) ? 0.5f : -0.5f,
+						(index & 2) ? 0.5f : -0.5f,
+						(index & 4) ? 0.5f : -0.5f);
+					const glm::vec3 worldPosition(worldTransform *
+						glm::vec4(localPosition, 1.0f));
+					allCornersVisible = ProjectWorldPosition3D(worldPosition,
+						viewProjection, viewportPos, viewportSize, corners[index]) &&
+						allCornersVisible;
+				}
+				if (allCornersVisible)
+				{
+					const int edges[][2] =
+					{
+						{ 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 7 },
+						{ 0, 2 }, { 1, 3 }, { 4, 6 }, { 5, 7 },
+						{ 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 }
+					};
+					for (const auto& edge : edges)
+						drawList->AddLine(corners[edge[0]], corners[edge[1]],
+							color, 1.5f);
+					rendered = true;
+				}
+			}
+
+			const KE::SpriteComponent* sprite =
+				object.GetComponent<KE::SpriteComponent>();
+			if (sprite && sprite->IsEnabled() && !sprite->GetTexturePath().empty())
+			{
+				const glm::mat4 spriteTransform =
+					GetSpriteWorldTransform(object, *sprite);
+				ImVec2 corners[4];
+				bool allCornersVisible = true;
+				const glm::vec3 localCorners[] =
+				{
+					{ -0.5f, -0.5f, 0.0f }, { 0.5f, -0.5f, 0.0f },
+					{ 0.5f, 0.5f, 0.0f }, { -0.5f, 0.5f, 0.0f }
+				};
+				for (int index = 0; index < 4; ++index)
+				{
+					const glm::vec3 worldPosition(spriteTransform *
+						glm::vec4(localCorners[index], 1.0f));
+					allCornersVisible = ProjectWorldPosition3D(worldPosition,
+						viewProjection, viewportPos, viewportSize, corners[index]) &&
+						allCornersVisible;
+				}
+				if (allCornersVisible)
+				{
+					drawList->AddPolyline(corners, 4, color,
+						ImDrawFlags_Closed, 1.5f);
+					rendered = true;
+				}
+			}
+
+			if (!rendered)
+			{
+				const glm::vec3 center(worldTransform *
+					glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+				ImVec2 screenPosition;
+				if (ProjectWorldPosition3D(center, viewProjection,
+					viewportPos, viewportSize, screenPosition))
+					drawList->AddCircle(screenPosition, 8.0f, color, 0, 1.5f);
+			}
 		}
 
 		void RenderSelectionOutline(KE::GameObject& object, ImDrawList* drawList,
@@ -729,6 +1250,163 @@ namespace Editor
 				centerX, centerY, currentZoom);
 		}
 
+		glm::mat4 GetEditorViewProjection(const ImVec2& viewportSize) const
+		{
+			const glm::mat4 projection = glm::perspective(
+				glm::radians(60.0f), viewportSize.x / viewportSize.y,
+				0.01f, 10000.0f);
+			const glm::mat4 view = glm::lookAt(
+				GetEditorCameraPosition(), editorCameraTarget,
+				glm::vec3(0.0f, 1.0f, 0.0f));
+			return projection * view;
+		}
+
+		static bool ProjectWorldPosition3D(const glm::vec3& worldPosition,
+			const glm::mat4& viewProjection, const ImVec2& viewportPos,
+			const ImVec2& viewportSize, ImVec2& screenPosition)
+		{
+			const glm::vec4 clipPosition =
+				viewProjection * glm::vec4(worldPosition, 1.0f);
+			if (!std::isfinite(clipPosition.w) || clipPosition.w <= 0.00001f)
+				return false;
+
+			const float x = clipPosition.x / clipPosition.w;
+			const float y = clipPosition.y / clipPosition.w;
+			if (!std::isfinite(x) || !std::isfinite(y))
+				return false;
+			screenPosition = ImVec2(
+				viewportPos.x + (x + 1.0f) * 0.5f * viewportSize.x,
+				viewportPos.y + (1.0f - y) * 0.5f * viewportSize.y);
+			return true;
+		}
+
+		bool TryGetWorldRay3D(const ImVec2& mouse, const ImVec2& viewportPos,
+			const ImVec2& viewportSize, glm::vec3& rayOrigin,
+			glm::vec3& rayDirection) const
+		{
+			const glm::mat4 viewProjection = GetEditorViewProjection(viewportSize);
+			const float determinant = glm::determinant(viewProjection);
+			if (!std::isfinite(determinant) || std::abs(determinant) < 0.000001f)
+				return false;
+
+			const float x = ((mouse.x - viewportPos.x) / viewportSize.x) * 2.0f - 1.0f;
+			const float y = 1.0f - ((mouse.y - viewportPos.y) / viewportSize.y) * 2.0f;
+			const glm::mat4 inverseViewProjection = glm::inverse(viewProjection);
+			glm::vec4 farPoint = inverseViewProjection * glm::vec4(x, y, 1.0f, 1.0f);
+			if (!std::isfinite(farPoint.w) || std::abs(farPoint.w) < 0.000001f)
+				return false;
+			farPoint /= farPoint.w;
+			rayOrigin = GetEditorCameraPosition();
+			rayDirection = glm::vec3(farPoint) - rayOrigin;
+			const float directionLength = glm::length(rayDirection);
+			if (!std::isfinite(directionLength) || directionLength < 0.000001f)
+				return false;
+			rayDirection /= directionLength;
+			return true;
+		}
+
+		static bool TryNormalize(glm::vec3& vector)
+		{
+			const float length = glm::length(vector);
+			if (!std::isfinite(length) || length < 0.000001f)
+				return false;
+			vector /= length;
+			return true;
+		}
+
+		static std::array<glm::vec3, 3> GetLocalAxes(const KE::GameObject& object)
+		{
+			const glm::mat3 worldTransform(GetWorldTransform(object));
+			std::array<glm::vec3, 3> axes =
+			{
+				glm::vec3(worldTransform[0]),
+				glm::vec3(worldTransform[1]),
+				glm::vec3(worldTransform[2])
+			};
+			if (!TryNormalize(axes[0]))
+				axes[0] = glm::vec3(1.0f, 0.0f, 0.0f);
+			axes[1] -= glm::dot(axes[1], axes[0]) * axes[0];
+			if (!TryNormalize(axes[1]))
+			{
+				axes[1] = glm::cross(glm::vec3(0.0f, 0.0f, 1.0f), axes[0]);
+				if (!TryNormalize(axes[1]))
+					axes[1] = glm::vec3(0.0f, 1.0f, 0.0f);
+			}
+			const glm::vec3 originalZ = axes[2];
+			axes[2] = glm::normalize(glm::cross(axes[0], axes[1]));
+			if (glm::dot(axes[2], originalZ) < 0.0f)
+				axes[2] = -axes[2];
+			return axes;
+		}
+
+		float GetGizmoWorldLength() const
+		{
+			return std::max(0.05f, editorCameraDistance * 0.12f);
+		}
+
+		static bool TryGetAxisParameter(const glm::vec3& rayOrigin,
+			const glm::vec3& rayDirection, const glm::vec3& axisOrigin,
+			const glm::vec3& axisDirection, float& axisParameter)
+		{
+			const glm::vec3 offset = rayOrigin - axisOrigin;
+			const float directionDot = glm::dot(rayDirection, axisDirection);
+			const float rayOffset = glm::dot(rayDirection, offset);
+			const float axisOffset = glm::dot(axisDirection, offset);
+			const float denominator = 1.0f - directionDot * directionDot;
+			if (std::abs(denominator) < 0.0001f)
+				return false;
+			axisParameter = (axisOffset - directionDot * rayOffset) / denominator;
+			return std::isfinite(axisParameter);
+		}
+
+		static bool TryIntersectRayPlane(const glm::vec3& rayOrigin,
+			const glm::vec3& rayDirection, const glm::vec3& planePoint,
+			const glm::vec3& planeNormal, glm::vec3& intersection)
+		{
+			const float denominator = glm::dot(rayDirection, planeNormal);
+			if (std::abs(denominator) < 0.0001f)
+				return false;
+			const float distance = glm::dot(planePoint - rayOrigin, planeNormal) /
+				denominator;
+			if (!std::isfinite(distance) || distance < 0.0f)
+				return false;
+			intersection = rayOrigin + rayDirection * distance;
+			return true;
+		}
+
+		static DragHandle GetAxisHandle(int axisIndex, GizmoMode mode)
+		{
+			if (mode == GizmoMode::Translate)
+				return axisIndex == 0 ? DragHandle::TranslateX :
+					axisIndex == 1 ? DragHandle::TranslateY : DragHandle::TranslateZ;
+			if (mode == GizmoMode::Scale)
+				return axisIndex == 0 ? DragHandle::ScaleX :
+					axisIndex == 1 ? DragHandle::ScaleY : DragHandle::ScaleZ;
+			return axisIndex == 0 ? DragHandle::RotateX :
+				axisIndex == 1 ? DragHandle::RotateY : DragHandle::RotateZ;
+		}
+
+		static bool IsTranslateHandle(DragHandle handle)
+		{
+			return handle == DragHandle::TranslateX ||
+				handle == DragHandle::TranslateY ||
+				handle == DragHandle::TranslateZ;
+		}
+
+		static bool IsScaleHandle(DragHandle handle)
+		{
+			return handle == DragHandle::ScaleX ||
+				handle == DragHandle::ScaleY ||
+				handle == DragHandle::ScaleZ;
+		}
+
+		static bool IsRotateHandle(DragHandle handle)
+		{
+			return handle == DragHandle::RotateX ||
+				handle == DragHandle::RotateY ||
+				handle == DragHandle::RotateZ;
+		}
+
 		KE::ObjectId FindObjectAtMouse(const KE::Scene& scene, const ImVec2& mouse,
 			const ImVec2& viewportPos, const ImVec2& viewportSize,
 			float centerX, float centerY, float currentZoom) const
@@ -794,9 +1472,156 @@ namespace Editor
 			}
 		}
 
+		static bool IntersectUnitCube(const glm::vec3& origin,
+			const glm::vec3& direction, float& hitDistance)
+		{
+			float nearDistance = -FLT_MAX;
+			float farDistance = FLT_MAX;
+			for (int axis = 0; axis < 3; ++axis)
+			{
+				if (std::abs(direction[axis]) < 0.000001f)
+				{
+					if (origin[axis] < -0.5f || origin[axis] > 0.5f)
+						return false;
+					continue;
+				}
+
+				float first = (-0.5f - origin[axis]) / direction[axis];
+				float second = (0.5f - origin[axis]) / direction[axis];
+				if (first > second)
+					std::swap(first, second);
+				nearDistance = std::max(nearDistance, first);
+				farDistance = std::min(farDistance, second);
+				if (nearDistance > farDistance)
+					return false;
+			}
+			hitDistance = nearDistance >= 0.0f ? nearDistance : farDistance;
+			return hitDistance >= 0.0f && std::isfinite(hitDistance);
+		}
+
+		static bool IntersectUnitQuad(const glm::vec3& origin,
+			const glm::vec3& direction, float& hitDistance)
+		{
+			if (std::abs(direction.z) < 0.000001f)
+				return false;
+			hitDistance = -origin.z / direction.z;
+			if (!std::isfinite(hitDistance) || hitDistance < 0.0f)
+				return false;
+			const glm::vec3 hit = origin + direction * hitDistance;
+			return std::abs(hit.x) <= 0.5f && std::abs(hit.y) <= 0.5f;
+		}
+
+		static bool TryRaycastLocalBounds(const glm::mat4& worldTransform,
+			const glm::vec3& rayOrigin, const glm::vec3& rayDirection,
+			bool isCube, float& hitDistance)
+		{
+			const float determinant = glm::determinant(worldTransform);
+			if (!std::isfinite(determinant) || std::abs(determinant) < 0.000001f)
+				return false;
+			const glm::mat4 inverseTransform = glm::inverse(worldTransform);
+			const glm::vec4 localOrigin =
+				inverseTransform * glm::vec4(rayOrigin, 1.0f);
+			const glm::vec4 localDirection =
+				inverseTransform * glm::vec4(rayDirection, 0.0f);
+			if (std::abs(localOrigin.w) < 0.000001f)
+				return false;
+			const glm::vec3 origin = glm::vec3(localOrigin) / localOrigin.w;
+			const glm::vec3 direction(localDirection);
+			return isCube
+				? IntersectUnitCube(origin, direction, hitDistance)
+				: IntersectUnitQuad(origin, direction, hitDistance);
+		}
+
+		KE::ObjectId FindObjectAtMouse3D(const KE::Scene& scene,
+			const ImVec2& mouse, const ImVec2& viewportPos,
+			const ImVec2& viewportSize) const
+		{
+			glm::vec3 rayOrigin;
+			glm::vec3 rayDirection;
+			if (!TryGetWorldRay3D(mouse, viewportPos, viewportSize,
+				rayOrigin, rayDirection))
+				return 0;
+			KE::ObjectId hitObjectId = 0;
+			float closestDistance = FLT_MAX;
+			FindObjectAtRay3D(scene.GetRootObjects(), rayOrigin, rayDirection,
+				mouse, viewportPos, viewportSize, closestDistance, hitObjectId);
+			return hitObjectId;
+		}
+
+		void FindObjectAtRay3D(
+			const std::vector<std::unique_ptr<KE::GameObject>>& objects,
+			const glm::vec3& rayOrigin, const glm::vec3& rayDirection,
+			const ImVec2& mouse, const ImVec2& viewportPos,
+			const ImVec2& viewportSize, float& closestDistance,
+			KE::ObjectId& hitObjectId) const
+		{
+			const glm::mat4 viewProjection = GetEditorViewProjection(viewportSize);
+			const glm::vec3 cameraPosition = GetEditorCameraPosition();
+			for (const auto& object : objects)
+			{
+				if (!object->IsActive())
+					continue;
+
+				const glm::mat4 objectTransform = GetWorldTransform(*object);
+				bool hasPickableGeometry = false;
+				float hitDistance = 0.0f;
+				const KE::MeshComponent* mesh =
+					object->GetComponent<KE::MeshComponent>();
+				if (mesh && mesh->IsEnabled())
+				{
+					hasPickableGeometry = true;
+					if (TryRaycastLocalBounds(objectTransform, rayOrigin,
+						rayDirection, true, hitDistance) &&
+						hitDistance < closestDistance)
+					{
+						closestDistance = hitDistance;
+						hitObjectId = object->GetId();
+					}
+				}
+
+				const KE::SpriteComponent* sprite =
+					object->GetComponent<KE::SpriteComponent>();
+				if (sprite && sprite->IsEnabled() && !sprite->GetTexturePath().empty())
+				{
+					hasPickableGeometry = true;
+					if (TryRaycastLocalBounds(
+						GetSpriteWorldTransform(*object, *sprite), rayOrigin,
+						rayDirection, false, hitDistance) &&
+						hitDistance < closestDistance)
+					{
+						closestDistance = hitDistance;
+						hitObjectId = object->GetId();
+					}
+				}
+
+				if (!hasPickableGeometry)
+				{
+					const glm::vec3 objectPosition(objectTransform *
+						glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+					const float distanceAlongRay =
+						glm::dot(objectPosition - rayOrigin, rayDirection);
+					ImVec2 screenPosition;
+					if (distanceAlongRay > 0.0f &&
+						distanceAlongRay < closestDistance &&
+						ProjectWorldPosition3D(objectPosition, viewProjection,
+							viewportPos, viewportSize, screenPosition) &&
+						Distance(mouse, screenPosition) <= 9.0f)
+					{
+						closestDistance = distanceAlongRay;
+						hitObjectId = object->GetId();
+					}
+				}
+
+				FindObjectAtRay3D(object->GetChildren(), rayOrigin,
+					rayDirection, mouse, viewportPos, viewportSize,
+					closestDistance, hitObjectId);
+			}
+		}
+
 		void CancelDrag()
 		{
 			activeDrag = DragHandle::None;
+			dragIs3D = false;
 			dragObjectId = 0;
 			dragScene = nullptr;
 		}
@@ -1143,6 +1968,14 @@ namespace Editor
 		float dragLastAngle;
 		float dragAccumulatedAngle;
 		float dragPixelsPerWorldUnit;
+		bool dragIs3D;
+		glm::vec3 dragAxisWorld;
+		int dragAxisIndex;
+		float dragStartAxisParameter;
+		float dragWorldLength;
+		glm::vec3 dragRotationStartVector;
+		bool dragRotationUsesScreen;
+		float dragRotationScreenSign;
 		std::string cameraProjectPath;
 		int lastSceneWidth = 0;
 		int lastSceneHeight = 0;

@@ -417,10 +417,16 @@ namespace Editor
 				glm::vec3 meshColor = mesh->GetColor();
 				if (ImGui::ColorEdit3("Color##Mesh", &meshColor.x))
 					mesh->SetColor(meshColor);
+				float meshOpacityPercent = mesh->GetOpacity() * 100.0f;
+				if (ImGui::SliderFloat("Opacity##Mesh", &meshOpacityPercent,
+					0.0f, 100.0f, "%.0f%%"))
+					mesh->SetOpacity(meshOpacityPercent / 100.0f);
 				if (ImGui::Button("Remove Mesh"))
 					object->RemoveComponent<KE::MeshComponent>();
 				if (scene && scene->GetMode() == KE::SceneMode::TwoD)
 					ImGui::TextDisabled("Switch the scene to 3D or Hybrid to view this mesh");
+				else if (mesh->GetOpacity() < 1.0f)
+					ImGui::TextDisabled("Transparent meshes use component render order");
 			}
 		}
 

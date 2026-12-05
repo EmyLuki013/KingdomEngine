@@ -18,12 +18,15 @@ namespace KE
 
 		const glm::vec3& GetColor() const { return color; }
 		void SetColor(const glm::vec3& value);
+		float GetOpacity() const { return opacity; }
+		void SetOpacity(float value);
 		void PrepareRender() override;
 		void Render(const glm::mat4& viewProjection,
 			const glm::mat4& worldTransform) override;
 
 	private:
 		glm::vec3 color;
+		float opacity;
 		VAO vao;
 		VBO vbo;
 		EBO ebo;
