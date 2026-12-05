@@ -48,6 +48,12 @@ namespace Editor
 			, viewCenterX(0.0f)
 			, viewCenterY(0.0f)
 			, zoom(1.0f)
+			, editorCameraTarget(0.0f)
+			, editorCameraYaw(-90.0f)
+			, editorCameraPitch(60.0f)
+			, editorCameraDistance(12.0f)
+			, isOrbiting3D(false)
+			, isPanning3D(false)
 			, isPanning(false)
 			, cameraManuallyAdjusted(false)
 			, activeTool(GizmoMode::Translate)
@@ -84,7 +90,11 @@ namespace Editor
 
 			KE::Application* application = KE::Application::GetInstance();
 			const bool isEditingScene = application && !application->IsRuntimeSceneRunning();
-			RenderToolbar(isEditingScene);
+			KE::Scene* scene = application
+				? application->GetSceneManager().GetActiveScene() : nullptr;
+			const bool is3DEditorView = scene &&
+				scene->GetMode() != KE::SceneMode::TwoD;
+			RenderToolbar(isEditingScene, scene);
 			HandleToolShortcuts(isEditingScene);
 
 			const ImVec2 available = ImGui::GetContentRegionAvail();
@@ -113,6 +123,10 @@ namespace Editor
 				viewCenterX = 0.0f;
 				viewCenterY = 0.0f;
 				cameraManuallyAdjusted = false;
+				editorCameraTarget = glm::vec3(0.0f);
+				editorCameraYaw = -90.0f;
+				editorCameraPitch = 60.0f;
+				editorCameraDistance = 12.0f;
 			}
 			if (!cameraManuallyAdjusted)
 				zoom = std::clamp(std::min(1.0f, viewportAspect / sceneAspect), 0.05f, 50.0f);
@@ -120,15 +134,31 @@ namespace Editor
 			const float frameCenterY = viewCenterY;
 			const float frameZoom = zoom;
 
-			if (isEditingScene)
+			if (isEditingScene && is3DEditorView)
+				UpdateCamera3D(pos, available);
+			else if (isEditingScene)
+			{
 				UpdateCamera(pos, available);
+				isOrbiting3D = false;
+				isPanning3D = false;
+			}
 			else
+			{
 				isPanning = false;
+				isOrbiting3D = false;
+				isPanning3D = false;
+			}
 			if (application)
 			{
 				application->SetSceneViewportSize(window_width, window_height);
 				if (isEditingScene)
-					application->SetSceneViewCamera(viewCenterX, viewCenterY, zoom);
+				{
+					if (is3DEditorView)
+						application->SetSceneViewCamera3D(
+							GetEditorCameraPosition(), editorCameraTarget);
+					else
+						application->SetSceneViewCamera(viewCenterX, viewCenterY, zoom);
+				}
 			}
 
 			glViewport(0, 0, static_cast<GLsizei>(window_width), static_cast<GLsizei>(window_height));
@@ -140,12 +170,11 @@ namespace Editor
 				max,
 				ImVec2(0, 1),
 				ImVec2(1, 0));
-			if (isEditingScene)
+			if (isEditingScene && !is3DEditorView)
 			{
 				RenderGrid(drawList, pos, available, frameCenterX, frameCenterY,
 					frameZoom, sceneAspect);
 
-				KE::Scene* scene = application->GetSceneManager().GetActiveScene();
 				if (scene)
 				{
 					const ImVec2 viewportMax(pos.x + available.x, pos.y + available.y);
@@ -157,13 +186,25 @@ namespace Editor
 						frameCenterX, frameCenterY, frameZoom);
 				}
 			}
+			else if (isEditingScene && is3DEditorView)
+			{
+				drawList->AddText(
+					ImVec2(pos.x + 12.0f, pos.y + 10.0f),
+					IM_COL32(225, 230, 238, 230),
+					"Right-drag: orbit   Middle-drag: pan   Wheel: zoom");
+				drawList->AddText(
+					ImVec2(pos.x + 12.0f, pos.y + 28.0f),
+					IM_COL32(170, 180, 195, 220),
+					"3D models and transform gizmos are not available yet");
+			}
 			ImGui::Dummy(available);
 		}
 
 	private:
-		void RenderToolbar(bool isEditingScene)
+		void RenderToolbar(bool isEditingScene, KE::Scene* scene)
 		{
-			ImGui::BeginDisabled(!isEditingScene);
+			const bool is2DScene = scene && scene->GetMode() == KE::SceneMode::TwoD;
+			ImGui::BeginDisabled(!isEditingScene || !is2DScene);
 			RenderToolButton("##SelectTool", GizmoMode::Select, "Select (Q)");
 			ImGui::SameLine(0.0f, 2.0f);
 			RenderToolButton("##TranslateTool", GizmoMode::Translate, "Move (W)");
@@ -172,6 +213,28 @@ namespace Editor
 			ImGui::SameLine(0.0f, 2.0f);
 			RenderToolButton("##ScaleTool", GizmoMode::Scale, "Scale (R)");
 			ImGui::EndDisabled();
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth(110.0f);
+			const char* sceneModes[] = { "2D", "3D", "Hybrid" };
+			const KE::SceneMode mode = scene
+				? scene->GetMode() : KE::SceneMode::TwoD;
+			const char* modeLabel = sceneModes[static_cast<int>(mode)];
+			ImGui::BeginDisabled(!isEditingScene || !scene);
+			if (ImGui::BeginCombo("##SceneMode", modeLabel))
+			{
+				for (int index = 0; index < IM_ARRAYSIZE(sceneModes); ++index)
+				{
+					const bool selected = static_cast<int>(mode) == index;
+					if (ImGui::Selectable(sceneModes[index], selected) && scene)
+						scene->SetMode(static_cast<KE::SceneMode>(index));
+					if (selected)
+						ImGui::SetItemDefaultFocus();
+				}
+				ImGui::EndCombo();
+			}
+			ImGui::EndDisabled();
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Scene view mode: 2D, 3D perspective, or Hybrid");
 			ImGui::Separator();
 		}
 
@@ -782,6 +845,62 @@ namespace Editor
 			viewCenterY = std::clamp(viewCenterY, -1000000.0f, 1000000.0f);
 		}
 
+		glm::vec3 GetEditorCameraPosition() const
+		{
+			const float yaw = glm::radians(editorCameraYaw);
+			const float pitch = glm::radians(editorCameraPitch);
+			const float horizontalDistance = editorCameraDistance * std::cos(pitch);
+			return editorCameraTarget + glm::vec3(
+				horizontalDistance * std::cos(yaw),
+				horizontalDistance * std::sin(yaw),
+				editorCameraDistance * std::sin(pitch));
+		}
+
+		void UpdateCamera3D(const ImVec2& viewportPos, const ImVec2& viewportSize)
+		{
+			ImGuiIO& io = ImGui::GetIO();
+			const ImVec2 viewportMax(
+				viewportPos.x + viewportSize.x,
+				viewportPos.y + viewportSize.y);
+			const bool hovered = ImGui::IsWindowHovered() &&
+				ImGui::IsMouseHoveringRect(viewportPos, viewportMax);
+
+			if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+				isOrbiting3D = true;
+			if (isOrbiting3D && ImGui::IsMouseDown(ImGuiMouseButton_Right))
+			{
+				editorCameraYaw += io.MouseDelta.x * 0.25f;
+				editorCameraPitch = std::clamp(
+					editorCameraPitch - io.MouseDelta.y * 0.25f, 5.0f, 85.0f);
+			}
+			else
+				isOrbiting3D = false;
+
+			if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
+				isPanning3D = true;
+			if (isPanning3D && ImGui::IsMouseDown(ImGuiMouseButton_Middle))
+			{
+				const glm::vec3 position = GetEditorCameraPosition();
+				const glm::vec3 forward = glm::normalize(editorCameraTarget - position);
+				const glm::vec3 right = glm::normalize(
+					glm::cross(forward, glm::vec3(0.0f, 0.0f, 1.0f)));
+				const glm::vec3 cameraUp = glm::normalize(glm::cross(right, forward));
+				const float worldPerPixel = 2.0f * editorCameraDistance *
+					std::tan(glm::radians(30.0f)) / viewportSize.y;
+				editorCameraTarget += (-right * io.MouseDelta.x +
+					cameraUp * io.MouseDelta.y) * worldPerPixel;
+			}
+			else
+				isPanning3D = false;
+
+			if (hovered && io.MouseWheel != 0.0f)
+			{
+				editorCameraDistance = std::clamp(
+					editorCameraDistance * std::pow(0.85f, io.MouseWheel),
+					0.1f, 10000.0f);
+			}
+		}
+
 		void RenderGrid(ImDrawList* drawList, const ImVec2& viewportPos,
 			const ImVec2& viewportSize, float centerX, float centerY,
 			float currentZoom, float sceneAspect) const
@@ -868,6 +987,12 @@ namespace Editor
 		float viewCenterX;
 		float viewCenterY;
 		float zoom;
+		glm::vec3 editorCameraTarget;
+		float editorCameraYaw;
+		float editorCameraPitch;
+		float editorCameraDistance;
+		bool isOrbiting3D;
+		bool isPanning3D;
 		bool isPanning;
 		bool cameraManuallyAdjusted;
 		GizmoMode activeTool;

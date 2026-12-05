@@ -24,7 +24,7 @@ namespace KE
 	namespace
 	{
 		constexpr const char* SceneFormat = "KingdomEngineScene";
-		constexpr unsigned SceneFormatVersion = 12;
+		constexpr unsigned SceneFormatVersion = 13;
 		constexpr unsigned ComponentSceneFormatVersion = 2;
 		constexpr unsigned ScriptSceneFormatVersion = 3;
 		constexpr unsigned LabelSceneFormatVersion = 4;
@@ -37,6 +37,7 @@ namespace KE
 		constexpr unsigned SpriteFlipSceneFormatVersion = 10;
 		constexpr unsigned AudioStreamPlaybackModeSceneFormatVersion = 11;
 		constexpr unsigned Camera2DSceneFormatVersion = 12;
+		constexpr unsigned SceneModeFormatVersion = 13;
 		constexpr unsigned LegacySceneFormatVersion = 1;
 		constexpr unsigned MaxHierarchyDepth = 256;
 
@@ -259,6 +260,7 @@ namespace KE
 
 	Scene::Scene(const std::string& sceneName)
 		: name(sceneName)
+		, mode(SceneMode::TwoD)
 		, nextObjectId(1)
 		, dirty(false)
 	{
@@ -270,6 +272,22 @@ namespace KE
 			return;
 
 		name = value;
+		MarkDirty();
+	}
+
+	void Scene::SetMode(SceneMode value)
+	{
+		if (value != SceneMode::TwoD && value != SceneMode::ThreeD &&
+			value != SceneMode::Hybrid)
+		{
+			LOG_WARN("Ignoring unsupported scene mode");
+			return;
+		}
+
+		if (mode == value)
+			return;
+
+		mode = value;
 		MarkDirty();
 	}
 
@@ -590,14 +608,25 @@ namespace KE
 			object->PrepareRender();
 	}
 
-	void Scene::Render(const glm::mat4& viewProjection)
+	void Scene::Render(const glm::mat4& viewProjection, bool useDepthTesting)
 	{
 		const GLboolean depthTestEnabled = glIsEnabled(GL_DEPTH_TEST);
-		glDisable(GL_DEPTH_TEST);
+		GLint depthFunction = GL_LESS;
+		glGetIntegerv(GL_DEPTH_FUNC, &depthFunction);
+		if (useDepthTesting)
+		{
+			glEnable(GL_DEPTH_TEST);
+			glDepthFunc(GL_LEQUAL);
+		}
+		else
+			glDisable(GL_DEPTH_TEST);
 		for (auto it = roots.rbegin(); it != roots.rend(); ++it)
 			(*it)->Render(viewProjection, glm::mat4(1.0f));
+		glDepthFunc(static_cast<GLenum>(depthFunction));
 		if (depthTestEnabled)
 			glEnable(GL_DEPTH_TEST);
+		else
+			glDisable(GL_DEPTH_TEST);
 	}
 
 	bool Scene::SaveToFile(const std::filesystem::path& path, std::string& error) const
@@ -630,6 +659,13 @@ namespace KE
 		writer.Uint(SceneFormatVersion);
 		writer.Key("name");
 		writer.String(name.c_str(), static_cast<rapidjson::SizeType>(name.size()));
+		writer.Key("mode");
+		switch (mode)
+		{
+		case SceneMode::TwoD: writer.String("2D"); break;
+		case SceneMode::ThreeD: writer.String("3D"); break;
+		case SceneMode::Hybrid: writer.String("Hybrid"); break;
+		}
 		writer.Key("objects");
 		writer.StartArray();
 		for (const auto& object : roots)
@@ -696,8 +732,32 @@ namespace KE
 			return nullptr;
 		}
 
+		SceneMode sceneMode = SceneMode::TwoD;
+		if (formatVersion >= SceneModeFormatVersion)
+		{
+			if (!document.HasMember("mode") || !document["mode"].IsString())
+			{
+				error = "Scene has missing or invalid mode";
+				return nullptr;
+			}
+			const std::string modeValue(
+				document["mode"].GetString(), document["mode"].GetStringLength());
+			if (modeValue == "2D")
+				sceneMode = SceneMode::TwoD;
+			else if (modeValue == "3D")
+				sceneMode = SceneMode::ThreeD;
+			else if (modeValue == "Hybrid")
+				sceneMode = SceneMode::Hybrid;
+			else
+			{
+				error = "Scene has an unsupported mode: " + modeValue;
+				return nullptr;
+			}
+		}
+
 		std::unique_ptr<Scene> scene(new Scene(std::string(
 			document["name"].GetString(), document["name"].GetStringLength())));
+		scene->mode = sceneMode;
 		std::unordered_set<ObjectId> objectIds;
 		auto readObject = [&](const rapidjson::Value& source, GameObject* parent, unsigned depth, auto&& self) -> bool
 		{

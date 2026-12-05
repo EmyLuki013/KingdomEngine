@@ -113,6 +113,24 @@ namespace KE
 		sceneViewZoom = std::clamp(zoom, 0.05f, 50.0f);
 	}
 
+	void Application::SetSceneViewCamera3D(
+		const glm::vec3& position, const glm::vec3& target)
+	{
+		const glm::vec3 direction = position - target;
+		const float distanceSquared = glm::dot(direction, direction);
+		if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+			!std::isfinite(position.z) || !std::isfinite(target.x) ||
+			!std::isfinite(target.y) || !std::isfinite(target.z) ||
+			!std::isfinite(distanceSquared) || distanceSquared < 0.0001f)
+		{
+			LOG_WARN("Ignoring invalid 3D editor camera values");
+			return;
+		}
+
+		sceneViewCameraPosition = position;
+		sceneViewCameraTarget = target;
+	}
+
 	bool Application::StartRuntimeScene(const std::filesystem::path& scenePath,
 		const std::filesystem::path& assetRoot, std::string& error)
 	{
@@ -268,23 +286,38 @@ namespace KE
 					scene->Update(deltaTime);
 
 				const bool useEditorCamera = !isGameApplication && !runtimeScene;
+				const bool usePerspectiveEditorCamera = useEditorCamera &&
+					scene->GetMode() != SceneMode::TwoD;
 				const float aspect = sceneViewportWidth / sceneViewportHeight;
 				const Camera2DComponent* gameCamera =
 					useEditorCamera ? nullptr : scene->GetCurrentCamera();
-				const float zoom = useEditorCamera ? sceneViewZoom :
+				const float zoom = useEditorCamera && !usePerspectiveEditorCamera
+					? sceneViewZoom :
 					(gameCamera ? gameCamera->GetZoom() : 1.0f);
 				const float halfHeight = 5.0f / zoom;
 				const float halfWidth = halfHeight * aspect;
-				const float centerX = useEditorCamera ? sceneViewCenterX : 0.0f;
-				const float centerY = useEditorCamera ? sceneViewCenterY : 0.0f;
-				const glm::mat4 projection = glm::ortho(
-					centerX - halfWidth, centerX + halfWidth,
-					centerY - halfHeight, centerY + halfHeight,
-					-100.0f, 100.0f);
-				const glm::mat4 view = useEditorCamera || !gameCamera
-					? glm::mat4(1.0f) : gameCamera->GetViewMatrix();
+				glm::mat4 projection(1.0f);
+				glm::mat4 view(1.0f);
+				if (usePerspectiveEditorCamera)
+				{
+					projection = glm::perspective(
+						glm::radians(60.0f), aspect, 0.01f, 10000.0f);
+					view = glm::lookAt(sceneViewCameraPosition,
+						sceneViewCameraTarget, glm::vec3(0.0f, 0.0f, 1.0f));
+				}
+				else
+				{
+					const float centerX = useEditorCamera ? sceneViewCenterX : 0.0f;
+					const float centerY = useEditorCamera ? sceneViewCenterY : 0.0f;
+					projection = glm::ortho(
+						centerX - halfWidth, centerX + halfWidth,
+						centerY - halfHeight, centerY + halfHeight,
+						-100.0f, 100.0f);
+					if (!useEditorCamera && gameCamera)
+						view = gameCamera->GetViewMatrix();
+				}
 				const glm::mat4 viewProjection = projection * view;
-				scene->Render(viewProjection);
+				scene->Render(viewProjection, usePerspectiveEditorCamera);
 			}
 			Renderer::GetFramebuffer().Unbind();
 

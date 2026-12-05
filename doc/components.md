@@ -2,6 +2,14 @@
 
 Os componentes adicionam comportamento a um [`GameObject`](../KingdomEngine/include/KingdomEngine/Scene/GameObject.h). No momento, a engine possui `Transform`, `Camera2D`, `Sprite`, `Label`, `AudioStream` e `Script`.
 
+## Modos de cena
+
+Cada cena pode ser marcada como **2D**, **3D** ou **Hybrid** no seletor da barra de ferramentas do Viewport. Cenas novas começam em 2D; arquivos de cena antigos sem o campo `mode` também são carregados como 2D.
+
+- O modo 2D preserva a câmera ortográfica, grade e ferramentas 2D do editor.
+- Os modos 3D e Hybrid habilitam uma câmera de editor em perspectiva, com órbita pelo botão direito, pan pelo botão do meio e zoom pela roda do mouse. A câmera navega ao redor da origem; mudar a câmera do editor não altera objetos nem a câmera de jogo.
+- O modo é serializado no arquivo da cena. Nesta etapa ele controla a visualização de edição: modelos 3D, gizmos 3D e uma câmera 3D de runtime ainda não estão implementados. Sprite e Label continuam disponíveis e são projetados pela câmera do editor.
+
 ## Regras gerais
 
 - Todo GameObject recebe um `Transform` automaticamente. Ele não pode ser removido.

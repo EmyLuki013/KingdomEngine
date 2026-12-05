@@ -44,6 +44,7 @@ namespace KE
 		const SceneManager& GetSceneManager() const { return sceneManager; }
 		void SetSceneViewportSize(float width, float height);
 		void SetSceneViewCamera(float centerX, float centerY, float zoom);
+		void SetSceneViewCamera3D(const glm::vec3& position, const glm::vec3& target);
 		bool StartRuntimeScene(const std::filesystem::path& scenePath,
 			const std::filesystem::path& assetRoot, std::string& error);
 		void StopRuntimeScene();
@@ -71,6 +72,8 @@ namespace KE
 		float sceneViewCenterX = 0.0f;
 		float sceneViewCenterY = 0.0f;
 		float sceneViewZoom = 1.0f;
+		glm::vec3 sceneViewCameraPosition{ 0.0f, -6.0f, 10.4f };
+		glm::vec3 sceneViewCameraTarget{ 0.0f };
 	};
 
 	Application* CreateApplication();

@@ -11,6 +11,13 @@ namespace KE
 {
 	class Camera2DComponent;
 
+	enum class SceneMode
+	{
+		TwoD,
+		ThreeD,
+		Hybrid
+	};
+
 	class Scene
 	{
 	public:
@@ -20,6 +27,8 @@ namespace KE
 
 		const std::string& GetName() const { return name; }
 		void SetName(const std::string& value);
+		SceneMode GetMode() const { return mode; }
+		void SetMode(SceneMode value);
 		const std::filesystem::path& GetAssetRoot() const { return assetRoot; }
 		void SetAssetRoot(const std::filesystem::path& value) { assetRoot = value; }
 		bool IsDirty() const { return dirty; }
@@ -43,7 +52,7 @@ namespace KE
 		const std::vector<std::unique_ptr<GameObject>>& GetRootObjects() const { return roots; }
 		void Update(float deltaTime);
 		void PrepareRenderResources();
-		void Render(const glm::mat4& viewProjection);
+		void Render(const glm::mat4& viewProjection, bool useDepthTesting = false);
 
 		bool SaveToFile(const std::filesystem::path& path, std::string& error) const;
 		static std::unique_ptr<Scene> LoadFromFile(const std::filesystem::path& path, std::string& error);
@@ -58,6 +67,7 @@ namespace KE
 		static bool DestroyInTree(std::vector<std::unique_ptr<GameObject>>& objects, ObjectId objectId);
 
 		std::string name;
+		SceneMode mode;
 		std::filesystem::path assetRoot;
 		ObjectId nextObjectId;
 		bool dirty;
