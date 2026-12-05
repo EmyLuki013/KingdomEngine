@@ -18,7 +18,8 @@ namespace KE
 			Label,
 			AudioStream,
 			Camera2D,
-			Camera3D
+			Camera3D,
+			Mesh
 		};
 
 		struct GameObjectHandle

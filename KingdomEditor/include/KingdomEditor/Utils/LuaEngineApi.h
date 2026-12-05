@@ -37,7 +37,8 @@ namespace Editor
 		GO("clone() -> GameObject", "Clona o GameObject e sua hierarquia como irmão e devolve o handle da cópia.");
 		db.SetParamValues("GameObject", "get_component", 0,
 			{ "Component.Transform", "Component.Sprite", "Component.Label",
-				"Component.AudioStream", "Component.Camera2D", "Component.Camera3D" }, false);
+				"Component.AudioStream", "Component.Camera2D", "Component.Camera3D",
+				"Component.Mesh" }, false);
 
 		// ----------------------------------------------------------- Componentes
 		db.SetType("ComponentHandle", "Handle de componente. Todos os componentes têm `is_enabled` e `set_enabled`.");
@@ -119,6 +120,18 @@ namespace Editor
 		db.AddMethod("Camera3D", "get_far_clip_plane() -> number", "Retorna o plano de recorte distante.");
 		db.AddMethod("Camera3D", "set_far_clip_plane(value: number)", "Define o plano de recorte distante.");
 
+		db.SetType("Mesh", "Componente de geometria 3D.", "ComponentHandle");
+		db.AddMethod("Mesh", "get_mesh_type() -> string", "Retorna a geometria (MeshType.Cube, Sphere, Cylinder, Capsule, Plane, Cone ou Torus).");
+		db.AddMethod("Mesh", "set_mesh_type(type: string)", "Define a geometria usando um valor de MeshType.");
+		db.AddMethod("Mesh", "get_color() -> number, number, number", "Retorna a cor RGB normalizada.");
+		db.AddMethod("Mesh", "set_color(r: number, g: number, b: number)", "Define a cor RGB, com canais de 0 a 1.");
+		db.AddMethod("Mesh", "get_opacity() -> number", "Retorna a opacidade entre 0 e 1.");
+		db.AddMethod("Mesh", "set_opacity(value: number)", "Define a opacidade entre 0 e 1.");
+		db.SetParamValues("Mesh", "set_mesh_type", 0,
+			{ "MeshType.Cube", "MeshType.Sphere", "MeshType.Cylinder",
+				"MeshType.Capsule", "MeshType.Plane", "MeshType.Cone",
+				"MeshType.Torus" }, false);
+
 		// -------------------------------------------------- tabelas globais
 		db.SetType("ComponentTypes", "Seletores de tipo de componente para `get_component`.");
 		db.AddGlobalVariable("Component", "ComponentTypes", "Seletores de tipo de componente para `self:get_component(...)`.");
@@ -128,6 +141,17 @@ namespace Editor
 		db.AddField("ComponentTypes", "AudioStream", "string", "Seletor do componente AudioStream.", true);
 		db.AddField("ComponentTypes", "Camera2D", "string", "Seletor do componente Camera2D.", true);
 		db.AddField("ComponentTypes", "Camera3D", "string", "Seletor do componente Camera3D.", true);
+		db.AddField("ComponentTypes", "Mesh", "string", "Seletor do componente Mesh.", true);
+
+		db.SetType("MeshTypes", "Geometrias disponíveis para o componente Mesh.");
+		db.AddGlobalVariable("MeshType", "MeshTypes", "Geometrias para Mesh.set_mesh_type.");
+		db.AddField("MeshTypes", "Cube", "string", "Cubo.", true);
+		db.AddField("MeshTypes", "Sphere", "string", "Esfera.", true);
+		db.AddField("MeshTypes", "Cylinder", "string", "Cilindro.", true);
+		db.AddField("MeshTypes", "Capsule", "string", "Cápsula.", true);
+		db.AddField("MeshTypes", "Plane", "string", "Plano.", true);
+		db.AddField("MeshTypes", "Cone", "string", "Cone.", true);
+		db.AddField("MeshTypes", "Torus", "string", "Toro.", true);
 
 		db.SetType("AudioPlaybackModes", "Modos de reprodução de áudio.");
 		db.AddGlobalVariable("AudioPlayback", "AudioPlaybackModes", "Modos de reprodução de áudio.");

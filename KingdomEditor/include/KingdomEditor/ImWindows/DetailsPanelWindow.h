@@ -455,7 +455,13 @@ namespace Editor
 				bool meshEnabled = mesh->IsEnabled();
 				if (ImGui::Checkbox("Enabled##Mesh", &meshEnabled))
 					mesh->SetEnabled(meshEnabled);
-				ImGui::TextDisabled("Primitive: Cube");
+				static const char* meshTypes[] = {
+					"Cube", "Sphere", "Cylinder", "Capsule", "Plane", "Cone", "Torus"
+				};
+				int meshType = static_cast<int>(mesh->GetMeshType());
+				if (ImGui::Combo("Geometry##Mesh", &meshType, meshTypes,
+					IM_ARRAYSIZE(meshTypes)))
+					mesh->SetMeshType(static_cast<KE::MeshType>(meshType));
 				glm::vec3 meshColor = mesh->GetColor();
 				if (ImGui::ColorEdit3("Color##Mesh", &meshColor.x))
 					mesh->SetColor(meshColor);

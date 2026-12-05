@@ -148,6 +148,8 @@ namespace KE
 					kind = ComponentKind::Camera2D;
 				else if (type == "Camera3D")
 					kind = ComponentKind::Camera3D;
+				else if (type == "Mesh")
+					kind = ComponentKind::Mesh;
 				else
 					recognizedType = false;
 			}

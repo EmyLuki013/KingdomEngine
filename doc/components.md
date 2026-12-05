@@ -10,7 +10,7 @@ Cada cena pode ser marcada como **2D**, **3D** ou **Hybrid** no seletor da barra
 - Os modos 3D e Hybrid habilitam uma câmera de editor em perspectiva, com órbita pelo botão direito, pan pelo botão do meio ou Ctrl + botão direito, e zoom pela roda do mouse. A câmera navega ao redor da origem; mudar a câmera do editor não altera objetos nem a câmera de jogo.
 - Nos modos 3D e Hybrid, o Viewport exibe um grid em perspectiva no plano XZ (Y = 0), com os eixos X e Z destacados. O grid é uma indicação visual do editor e não faz parte da cena em runtime.
 - O gizmo do Viewport oferece seleção, mover, rotacionar e escalar pelos eixos locais X/Y/Z em cenas 3D e Hybrid; os atalhos continuam sendo Q/W/E/R.
-- O componente `Mesh` desenha um cubo com shader 3D, iluminação direcional simples e teste de profundidade. Cor e opacidade (0–100%) são editáveis no painel Properties. O cubo aparece no Viewport e durante a execução quando a cena usa 3D/Hybrid e tem uma Camera3D atual. Meshes transparentes são desenhados na ordem dos componentes; outros modelos ainda não estão disponíveis.
+- O componente `Mesh` desenha uma geometria primitiva com shader 3D, iluminação direcional simples e teste de profundidade. Escolha entre Cube, Sphere, Cylinder, Capsule, Plane, Cone e Torus. Geometria, cor e opacidade são configuráveis no painel Properties e salvas na cena. O mesh aparece no Viewport e durante a execução em cenas 3D/Hybrid. Meshes transparentes são desenhados na ordem dos componentes.
 - Sprite e Label continuam disponíveis e são projetados pela câmera do editor nos modos 3D/Hybrid. Pixels totalmente transparentes dos sprites não escrevem profundidade, permitindo que meshes atrás deles continuem visíveis.
 
 ## Regras gerais
@@ -19,7 +19,7 @@ Cada cena pode ser marcada como **2D**, **3D** ou **Hybrid** no seletor da barra
 - `GameObject::AddComponent<T>()` devolve o componente existente se já houver um daquele tipo; não cria duplicatas.
 - Componentes com `Enabled` desligado não recebem `Update`, `PrepareRender` nem `Render`.
 - Desativar o GameObject também interrompe a atualização e renderização dos filhos.
-- `Transform`, `Camera2D`, `Camera3D`, `Sprite`, `Label`, `AudioStream` e `Script` são os tipos serializados no arquivo de cena atual.
+- `Transform`, `Camera2D`, `Camera3D`, `Mesh`, `Sprite`, `Label`, `AudioStream` e `Script` são os tipos serializados no arquivo de cena atual.
 
 ## Transform
 

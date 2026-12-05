@@ -5,6 +5,7 @@
 #include "KingdomEngine/Scene/Camera3DComponent.h"
 #include "KingdomEngine/Scene/Component.h"
 #include "KingdomEngine/Scene/LabelComponent.h"
+#include "KingdomEngine/Scene/MeshComponent.h"
 #include "KingdomEngine/Scene/Scene.h"
 #include "KingdomEngine/Scene/SpriteComponent.h"
 #include "KingdomEngine/Scene/Transform.h"
@@ -313,28 +314,54 @@ namespace KE
 			return 0;
 		}
 
-		int LuaLabelGetColor(lua_State* state)
+		int LuaComponentGetColor(lua_State* state)
 		{
-			LabelComponent* label = ResolveTypedComponent<LabelComponent>(
-				state, CheckComponentHandle(state), ComponentKind::Label);
-			const glm::vec4& color = label->GetColor();
-			lua_pushnumber(state, color.r);
-			lua_pushnumber(state, color.g);
-			lua_pushnumber(state, color.b);
-			lua_pushnumber(state, color.a);
-			return 4;
+			ComponentHandle* handle = CheckComponentHandle(state);
+			Component* component = ResolveComponent(state, handle);
+			if (handle->kind == ComponentKind::Label)
+			{
+				const glm::vec4& color =
+					static_cast<LabelComponent*>(component)->GetColor();
+				lua_pushnumber(state, color.r);
+				lua_pushnumber(state, color.g);
+				lua_pushnumber(state, color.b);
+				lua_pushnumber(state, color.a);
+				return 4;
+			}
+			if (handle->kind == ComponentKind::Mesh)
+			{
+				const glm::vec3& color =
+					static_cast<MeshComponent*>(component)->GetColor();
+				lua_pushnumber(state, color.r);
+				lua_pushnumber(state, color.g);
+				lua_pushnumber(state, color.b);
+				return 3;
+			}
+			return luaL_error(state, "method is not available for this component type");
 		}
 
-		int LuaLabelSetColor(lua_State* state)
+		int LuaComponentSetColor(lua_State* state)
 		{
-			LabelComponent* label = ResolveTypedComponent<LabelComponent>(
-				state, CheckComponentHandle(state), ComponentKind::Label);
-			label->SetColor(glm::vec4(
-				static_cast<float>(luaL_checknumber(state, 2)),
-				static_cast<float>(luaL_checknumber(state, 3)),
-				static_cast<float>(luaL_checknumber(state, 4)),
-				static_cast<float>(luaL_checknumber(state, 5))));
-			return 0;
+			ComponentHandle* handle = CheckComponentHandle(state);
+			Component* component = ResolveComponent(state, handle);
+			if (handle->kind == ComponentKind::Label)
+			{
+				static_cast<LabelComponent*>(component)->SetColor(glm::vec4(
+					static_cast<float>(luaL_checknumber(state, 2)),
+					static_cast<float>(luaL_checknumber(state, 3)),
+					static_cast<float>(luaL_checknumber(state, 4)),
+					static_cast<float>(luaL_checknumber(state, 5))));
+				return 0;
+			}
+			if (handle->kind == ComponentKind::Mesh)
+			{
+				static_cast<MeshComponent*>(component)->SetColor(glm::vec3(
+					static_cast<float>(luaL_checknumber(state, 2)),
+					static_cast<float>(luaL_checknumber(state, 3)),
+					static_cast<float>(luaL_checknumber(state, 4))));
+				return 0;
+			}
+			return luaL_error(state, "method is not available for this component type");
 		}
 
 		int LuaAudioGetPath(lua_State* state)
@@ -387,6 +414,69 @@ namespace KE
 				return 0;
 			}
 			audio->SetPlaybackMode(mode);
+			return 0;
+		}
+
+		const char* MeshTypeName(MeshType type)
+		{
+			switch (type)
+			{
+			case MeshType::Cube: return "Cube";
+			case MeshType::Sphere: return "Sphere";
+			case MeshType::Cylinder: return "Cylinder";
+			case MeshType::Capsule: return "Capsule";
+			case MeshType::Plane: return "Plane";
+			case MeshType::Cone: return "Cone";
+			case MeshType::Torus: return "Torus";
+			}
+			return nullptr;
+		}
+
+		int LuaMeshGetType(lua_State* state)
+		{
+			MeshComponent* mesh = ResolveTypedComponent<MeshComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Mesh);
+			const char* typeName = MeshTypeName(mesh->GetMeshType());
+			if (!typeName)
+				return luaL_error(state, "Mesh has an unsupported geometry type");
+			lua_pushstring(state, typeName);
+			return 1;
+		}
+
+		int LuaMeshSetType(lua_State* state)
+		{
+			MeshComponent* mesh = ResolveTypedComponent<MeshComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Mesh);
+			size_t length = 0;
+			const char* value = luaL_checklstring(state, 2, &length);
+			const std::string typeName(value, length);
+			for (int index = static_cast<int>(MeshType::Cube);
+				index <= static_cast<int>(MeshType::Torus); ++index)
+			{
+				const MeshType type = static_cast<MeshType>(index);
+				if (typeName == MeshTypeName(type))
+				{
+					mesh->SetMeshType(type);
+					return 0;
+				}
+			}
+			return luaL_argerror(state, 2,
+				"expected MeshType.Cube, Sphere, Cylinder, Capsule, Plane, Cone, or Torus");
+		}
+
+		int LuaMeshGetOpacity(lua_State* state)
+		{
+			MeshComponent* mesh = ResolveTypedComponent<MeshComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Mesh);
+			lua_pushnumber(state, mesh->GetOpacity());
+			return 1;
+		}
+
+		int LuaMeshSetOpacity(lua_State* state)
+		{
+			MeshComponent* mesh = ResolveTypedComponent<MeshComponent>(
+				state, CheckComponentHandle(state), ComponentKind::Mesh);
+			mesh->SetOpacity(static_cast<float>(luaL_checknumber(state, 2)));
 			return 0;
 		}
 
@@ -601,8 +691,8 @@ namespace KE
 					{ "set_font_path", LuaLabelSetFontPath },
 					{ "get_font_size", LuaLabelGetFontSize },
 					{ "set_font_size", LuaLabelSetFontSize },
-					{ "get_color", LuaLabelGetColor },
-					{ "set_color", LuaLabelSetColor },
+					{ "get_color", LuaComponentGetColor },
+					{ "set_color", LuaComponentSetColor },
 					{ "get_audio_path", LuaAudioGetPath },
 					{ "set_audio_path", LuaAudioSetPath },
 					{ "get_playback_mode", LuaAudioGetPlaybackMode },
@@ -626,6 +716,10 @@ namespace KE
 					{ "set_near_clip_plane", LuaCamera3DSetNearClipPlane },
 					{ "get_far_clip_plane", LuaCamera3DGetFarClipPlane },
 					{ "set_far_clip_plane", LuaCamera3DSetFarClipPlane },
+					{ "get_mesh_type", LuaMeshGetType },
+					{ "set_mesh_type", LuaMeshSetType },
+					{ "get_opacity", LuaMeshGetOpacity },
+					{ "set_opacity", LuaMeshSetOpacity },
 					{ nullptr, nullptr }
 				};
 				luaL_setfuncs(state, methods, 0);
@@ -645,7 +739,26 @@ namespace KE
 			lua_setfield(state, -2, "Camera2D");
 			lua_pushliteral(state, "Camera3D");
 			lua_setfield(state, -2, "Camera3D");
+			lua_pushliteral(state, "Mesh");
+			lua_setfield(state, -2, "Mesh");
 			lua_setglobal(state, "Component");
+
+			lua_newtable(state);
+			lua_pushliteral(state, "Cube");
+			lua_setfield(state, -2, "Cube");
+			lua_pushliteral(state, "Sphere");
+			lua_setfield(state, -2, "Sphere");
+			lua_pushliteral(state, "Cylinder");
+			lua_setfield(state, -2, "Cylinder");
+			lua_pushliteral(state, "Capsule");
+			lua_setfield(state, -2, "Capsule");
+			lua_pushliteral(state, "Plane");
+			lua_setfield(state, -2, "Plane");
+			lua_pushliteral(state, "Cone");
+			lua_setfield(state, -2, "Cone");
+			lua_pushliteral(state, "Torus");
+			lua_setfield(state, -2, "Torus");
+			lua_setglobal(state, "MeshType");
 
 			lua_newtable(state);
 			lua_pushliteral(state, "Music");

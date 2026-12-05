@@ -26,7 +26,7 @@ namespace KE
 	namespace
 	{
 		constexpr const char* SceneFormat = "KingdomEngineScene";
-		constexpr unsigned SceneFormatVersion = 16;
+		constexpr unsigned SceneFormatVersion = 17;
 		constexpr unsigned ComponentSceneFormatVersion = 2;
 		constexpr unsigned ScriptSceneFormatVersion = 3;
 		constexpr unsigned LabelSceneFormatVersion = 4;
@@ -43,8 +43,44 @@ namespace KE
 		constexpr unsigned MeshSceneFormatVersion = 14;
 		constexpr unsigned MeshOpacitySceneFormatVersion = 15;
 		constexpr unsigned Camera3DSceneFormatVersion = 16;
+		constexpr unsigned MeshTypeSceneFormatVersion = 17;
 		constexpr unsigned LegacySceneFormatVersion = 1;
 		constexpr unsigned MaxHierarchyDepth = 256;
+
+		const char* MeshTypeName(MeshType type)
+		{
+			switch (type)
+			{
+			case MeshType::Cube: return "Cube";
+			case MeshType::Sphere: return "Sphere";
+			case MeshType::Cylinder: return "Cylinder";
+			case MeshType::Capsule: return "Capsule";
+			case MeshType::Plane: return "Plane";
+			case MeshType::Cone: return "Cone";
+			case MeshType::Torus: return "Torus";
+			}
+			return nullptr;
+		}
+
+		bool ParseMeshType(const rapidjson::Value& component, MeshType& output)
+		{
+			if (!component.HasMember("meshType") || !component["meshType"].IsString())
+				return false;
+
+			const std::string type(component["meshType"].GetString(),
+				component["meshType"].GetStringLength());
+			for (int index = static_cast<int>(MeshType::Cube);
+				index <= static_cast<int>(MeshType::Torus); ++index)
+			{
+				const MeshType candidate = static_cast<MeshType>(index);
+				if (type == MeshTypeName(candidate))
+				{
+					output = candidate;
+					return true;
+				}
+			}
+			return false;
+		}
 
 		template<typename Writer>
 		void WriteVector3(Writer& writer, const char* name, const glm::vec3& value)
@@ -139,6 +175,8 @@ namespace KE
 					WriteVector3(writer, "color", mesh->GetColor());
 					writer.Key("opacity");
 					writer.Double(mesh->GetOpacity());
+					writer.Key("meshType");
+					writer.String(MeshTypeName(mesh->GetMeshType()));
 					writer.EndObject();
 				}
 				else if (const SpriteComponent* sprite = dynamic_cast<const SpriteComponent*>(component.get()))
@@ -437,6 +475,7 @@ namespace KE
 					MeshComponent* targetMesh = clone->AddComponent<MeshComponent>();
 					targetMesh->SetColor(sourceMesh->GetColor());
 					targetMesh->SetOpacity(sourceMesh->GetOpacity());
+					targetMesh->SetMeshType(sourceMesh->GetMeshType());
 					targetMesh->SetEnabled(sourceMesh->IsEnabled());
 				}
 				else if (const SpriteComponent* sourceSprite =
@@ -1053,6 +1092,13 @@ namespace KE
 						if (!ReadVector3(component, "color", color, error))
 							return false;
 						float opacity = 1.0f;
+						MeshType meshType = MeshType::Cube;
+						if (formatVersion >= MeshTypeSceneFormatVersion &&
+							!ParseMeshType(component, meshType))
+						{
+							error = "Scene Mesh geometry type is missing or invalid";
+							return false;
+						}
 						if (formatVersion >= MeshOpacitySceneFormatVersion)
 						{
 							if (!component.HasMember("opacity") ||
@@ -1082,6 +1128,7 @@ namespace KE
 						MeshComponent* mesh = object->AddComponent<MeshComponent>();
 						mesh->SetColor(color);
 						mesh->SetOpacity(opacity);
+						mesh->SetMeshType(meshType);
 						mesh->SetEnabled(component["enabled"].GetBool());
 					}
 					else if (type == "Sprite")

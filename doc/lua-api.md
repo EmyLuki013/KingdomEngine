@@ -57,7 +57,7 @@ Uma cópia feita por `self:clone()` mantém o pai do original e é inserida ao l
 
 ## Componentes acessados por Lua
 
-`Component` é uma tabela de seletores: `Component.Transform`, `Component.Sprite`, `Component.Label`, `Component.AudioStream`, `Component.Camera2D` e `Component.Camera3D`. Passe um deles para `self:get_component(...)`. Os handles retornados oferecem métodos de leitura e escrita e não expõem diretamente os objetos C++.
+`Component` é uma tabela de seletores: `Component.Transform`, `Component.Sprite`, `Component.Label`, `Component.AudioStream`, `Component.Camera2D`, `Component.Camera3D` e `Component.Mesh`. Passe um deles para `self:get_component(...)`. Os handles retornados oferecem métodos de leitura e escrita e não expõem diretamente os objetos C++.
 
 Todos os componentes oferecem:
 
@@ -76,6 +76,18 @@ Métodos específicos:
 | `AudioStream` | `get_audio_path()` / `set_audio_path(path)`, `get_playback_mode()` / `set_playback_mode(mode)`, `is_auto_play()` / `set_auto_play(value)`, `is_looping()` / `set_looping(value)`, `get_volume()` / `set_volume(value)` (0 a 100), `is_playing()`, `play()` e `stop()`. `play()` retorna se a reprodução foi iniciada. |
 | `Camera2D` | `is_current()`, `set_current(value)`, `get_zoom()` e `set_zoom(value)` (de 0.05 a 50). |
 | `Camera3D` | `is_current()`, `set_current(value)`, `get_field_of_view()` / `set_field_of_view(value)` (1–179 graus), `get_near_clip_plane()` / `set_near_clip_plane(value)` e `get_far_clip_plane()` / `set_far_clip_plane(value)`. |
+| `Mesh` | `get_mesh_type()` / `set_mesh_type(type)` (`MeshType.Cube`, `Sphere`, `Cylinder`, `Capsule`, `Plane`, `Cone` ou `Torus`), `get_color()` / `set_color(r, g, b)` e `get_opacity()` / `set_opacity(value)` (cor e opacidade entre 0 e 1). |
+
+`MeshType` disponibiliza os seletores das geometrias suportadas. Exemplo:
+
+```lua
+local mesh = self:get_component(Component.Mesh)
+if mesh then
+    mesh:set_mesh_type(MeshType.Sphere)
+    mesh:set_color(0.2, 0.7, 1.0)
+    mesh:set_opacity(0.85)
+end
+```
 
 `AudioPlayback.Music` seleciona música transmitida e `AudioPlayback.SoundEffect` seleciona efeitos em canais simultâneos. Por exemplo:
 
